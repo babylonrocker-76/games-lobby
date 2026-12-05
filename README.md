@@ -23,6 +23,23 @@ Portainer (porta 9443, solo HTTPS) è un servizio a parte per gestire i containe
 
 `db` e `redis` stanno su una rete Docker `internal`, quindi non sono raggiungibili né da Internet né dall'host.
 
+## Installazione in un comando
+
+```bash
+# prima volta (clona il repo privato: serve la chiave SSH o il login GitHub sul server)
+curl -fsSL -H "Authorization: token <TOKEN>" https://raw.githubusercontent.com/babylonrocker-76/games-lobby/main/scripts/install.sh -o install.sh   # oppure copialo a mano
+bash install.sh
+
+# aggiornare (git pull + rebuild + riavvio), dalla cartella del progetto
+./scripts/install.sh
+
+# ripartire da zero (CANCELLA utenti e punteggi) e assegnare i ruoli
+./scripts/install.sh --reset
+./scripts/install.sh --admin <username> --premium <username>   # dopo che l'utente si e' registrato
+```
+
+`./scripts/install.sh --help` per tutte le opzioni.
+
 ## Avvio sul server Docker in rete locale
 
 Requisiti: Docker con Docker Compose v2 e `openssl` sul server.

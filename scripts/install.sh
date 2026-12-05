@@ -67,7 +67,14 @@ if [ "$RESET" = 1 ]; then
     read -r -p "Scrivi CANCELLA per confermare: " ans
     [ "$ans" = "CANCELLA" ] || die "reset annullato"
   fi
-  docker compose --profile games down -v --remove-orphans || true
+  docker compose --profile games down -v --remove-orphans 2>/dev/null || true
+  # se compose non riesce (es. .env gia' cancellato) si pulisce per etichetta del progetto
+  P=games-lobby
+  ids=$(docker ps -aq --filter "label=com.docker.compose.project=$P"); [ -z "$ids" ] || docker rm -f $ids >/dev/null
+  vols=$(docker volume ls -q --filter "label=com.docker.compose.project=$P"); [ -z "$vols" ] || docker volume rm $vols >/dev/null
+  nets=$(docker network ls -q --filter "label=com.docker.compose.project=$P"); [ -z "$nets" ] || docker network rm $nets >/dev/null 2>&1 || true
+  [ -z "$(docker volume ls -q --filter "label=com.docker.compose.project=$P")" ] || die "non riesco a cancellare i volumi di $P"
+  echo "   container, reti e volumi di $P rimossi"
   rm -f .env
   rm -rf secrets
 fi
