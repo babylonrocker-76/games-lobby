@@ -180,6 +180,7 @@ button { font-family: inherit; cursor: pointer; }
   color: var(--bg); background: linear-gradient(90deg, var(--yellow), var(--orange)); box-shadow: 0 0 12px var(--orange);
 }
 .badge.feature { color: var(--c); border-color: color-mix(in srgb, var(--c) 60%, transparent); }
+.soon-ribbon.live { background: var(--green); color: #04140a; box-shadow: 0 0 18px rgba(57,255,20,.7); }
 .soon-text { color: var(--orange) !important; animation: pulse 1.6s infinite; }
 .lock-overlay { position: absolute; top: .8rem; right: .8rem; font-size: .6rem; padding: .35rem .6rem; border-radius: 3px; color: var(--bg); background: linear-gradient(90deg, var(--yellow), var(--orange)); }
 

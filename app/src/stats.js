@@ -2,7 +2,7 @@
 import crypto from 'node:crypto';
 import { redis } from './redis.js';
 import { q } from './db.js';
-import { GAMES, GAME_IDS, PLAYABLE_IDS } from './games.js';
+import { GAMES, GAME_IDS, PLAYABLE_IDS, externalLaunch } from './games.js';
 
 const ONLINE_WINDOW_MS = 120_000;   // utente "online" se attivo negli ultimi 2 minuti
 const PLAYING_WINDOW_MS = 90_000;   // giocatore "in partita" se ha mandato heartbeat negli ultimi 90s
@@ -168,7 +168,7 @@ async function publishServerStatus() {
     const soon = !PLAYABLE_IDS.includes(g);
     await redis.hSet(K.server(g), {
       name: game.server,
-      status: soon ? 'SOON' : load >= 1 ? 'FULL' : load > 0.75 ? 'BUSY' : 'ONLINE',
+      status: externalLaunch(game) ? 'ONLINE' : soon ? 'SOON' : load >= 1 ? 'FULL' : load > 0.75 ? 'BUSY' : 'ONLINE',
       players: String(players),
       capacity: String(game.capacity),
       uptimeS: String(Math.floor((Date.now() - startedAt) / 1000)),

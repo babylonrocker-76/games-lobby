@@ -78,11 +78,30 @@ export const GAMES = Object.freeze({
 });
 
 export const GAME_IDS = Object.keys(GAMES);
-// giochi gia' giocabili nella lobby (con punteggi e classifiche)
-export const PLAYABLE_IDS = GAME_IDS.filter((id) => GAMES[id].status !== 'coming-soon');
+
+// Giochi ESTERNI: girano come servizio a parte e la lobby li apre tramite il proxy
+// (porta dedicata, accesso solo per utenti loggati). Si attivano con una variabile
+// d'ambiente che contiene la porta HTTPS del proxy, es. SHOGUN_PORT=8444.
+const EXTERNAL = { shogun: 'SHOGUN_PORT' };
+const externalPort = {};
+for (const [id, envName] of Object.entries(EXTERNAL)) {
+  const port = Number(process.env[envName] || 0);
+  if (Number.isInteger(port) && port > 0 && port < 65536) externalPort[id] = port;
+}
+export function externalLaunch(game) {
+  return externalPort[game.id] ? { port: externalPort[game.id] } : null;
+}
+
+// giochi integrati nella lobby (con punteggi e classifiche)
+export const PLAYABLE_IDS = GAME_IDS.filter((id) => !GAMES[id].status);
 
 export function isPlayable(game) {
-  return game.status !== 'coming-soon';
+  return !game.status;
+}
+
+// un utente puo' aprire il gioco esterno?
+export function canLaunch(user, game) {
+  return Boolean(externalLaunch(game)) && (game.tier === 'guest' || user.tier === 'premium');
 }
 
 export function canPlay(user, game) {
@@ -92,5 +111,6 @@ export function canPlay(user, game) {
 // Vista pubblica del catalogo (niente parametri anti-cheat)
 export function publicGame(g) {
   const { maxPointsPerSecond, basePoints, ...rest } = g;
-  return rest;
+  const launch = externalLaunch(g);
+  return launch ? { ...rest, status: 'external', launch } : rest;
 }

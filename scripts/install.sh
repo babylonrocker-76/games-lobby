@@ -14,11 +14,13 @@
 #   --yes            non chiedere conferma per --reset
 #   --admin USER     rende USER amministratore (l'utente deve essersi gia' registrato)
 #   --premium USER   rende USER premium (l'utente deve essersi gia' registrato)
+#   --with-shogun    TEST: Shogun gia' attivo sull'host (porta 3000) giocabile dalla lobby su :8444
+#   --without-shogun disattiva il collegamento a Shogun
 # =============================================================================
 set -euo pipefail
 
 REPO="git@github.com:babylonrocker-76/games-lobby.git"
-DIR=""; HOST=""; RESET=0; YES=0; ADMIN=""; PREMIUM=""
+DIR=""; HOST=""; RESET=0; YES=0; ADMIN=""; PREMIUM=""; SHOGUN=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -29,7 +31,9 @@ while [ $# -gt 0 ]; do
     --yes|-y) YES=1; shift ;;
     --admin) ADMIN="$2"; shift 2 ;;
     --premium) PREMIUM="$2"; shift 2 ;;
-    -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
+    --with-shogun) SHOGUN=on; shift ;;
+    --without-shogun) SHOGUN=off; shift ;;
+    -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
     *) echo "Opzione sconosciuta: $1 (usa --help)"; exit 2 ;;
   esac
 done
@@ -85,6 +89,17 @@ if ! ./scripts/init.sh ${HOST:+"$HOST"}; then
   die "init.sh si e' fermato (vedi sopra). Se ci sono dati di una vecchia installazione: rilancia con --reset"
 fi
 
+# ---- 3b. giochi esterni opzionali (file compose aggiuntivo, scelto in .env) ----
+if [ -n "$SHOGUN" ]; then
+  sed -i.bak '/^COMPOSE_FILE=/d' .env && rm -f .env.bak
+  if [ "$SHOGUN" = on ]; then
+    echo "COMPOSE_FILE=docker-compose.yml:docker-compose.shogun.yml" >> .env
+    say "Shogun collegato alla lobby (porta ${SHOGUN_PROXY_PORT:-8444})"
+  else
+    say "Shogun scollegato dalla lobby"
+  fi
+fi
+
 # ---- 4. build e avvio --------------------------------------------------------
 say "Build e avvio dei container"
 docker compose up -d --build --remove-orphans || true   # lo stato reale si controlla sotto
@@ -126,5 +141,8 @@ echo "  Lobby:      https://${LH:-localhost}:${HP:-8443}"
 echo "  Portainer:  https://${LH:-localhost}:${PP:-9443}   utente: admin"
 if [ -r secrets/portainer_admin_password ]; then
   echo "              password: $(cat secrets/portainer_admin_password)   (valida solo al primo accesso, poi la gestisci da Portainer)"
+fi
+if grep -q '^COMPOSE_FILE=.*shogun' .env; then
+  echo "  Shogun:     https://${LH:-localhost}:8444   (dalla lobby: pulsante GIOCA nella scheda di Shogun)"
 fi
 echo "  Il certificato e' self-signed: il browser chiedera' di accettarlo la prima volta."

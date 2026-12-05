@@ -1,0 +1,16 @@
+# TEST: gioca a Shogun (gia' in esecuzione sull'host, porta 3000) passando dalla lobby.
+# Attivazione:   in .env  ->  COMPOSE_FILE=docker-compose.yml:docker-compose.shogun.yml
+#                (oppure ./scripts/install.sh --with-shogun)
+# Disattivazione: togli la riga COMPOSE_FILE (o ./scripts/install.sh --without-shogun)
+# Si gioca su https://<server>:8444 (solo utenti loggati nella lobby, HTTPS).
+services:
+  proxy:
+    ports:
+      - "${SHOGUN_PROXY_PORT:-8444}:8444"
+    extra_hosts:
+      - "shogun-upstream:${SHOGUN_UPSTREAM_HOST:-host-gateway}"
+    volumes:
+      - ./nginx/extra-shogun:/etc/nginx/extra:ro
+  app:
+    environment:
+      SHOGUN_PORT: ${SHOGUN_PROXY_PORT:-8444}

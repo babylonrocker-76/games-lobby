@@ -157,6 +157,19 @@ PORTAINER_PORT=9443
 - quando non serve: `docker compose stop portainer` (la lobby continua a funzionare);
 - **non** esporre mai la 9443 su Internet né dietro Traefik pubblico.
 
+## Test: giocare a Shogun dalla lobby
+
+Se Shogun gira già sull'host (porta 3000, es. con il suo `docker compose up -d`), la lobby lo può aprire:
+
+```bash
+./scripts/install.sh --with-shogun      # attiva
+./scripts/install.sh --without-shogun   # disattiva
+```
+
+Si attiva il file `docker-compose.shogun.yml` (riga `COMPOSE_FILE=` in `.env`): nginx apre la porta **8444** in HTTPS e inoltra a Shogun (websocket compresi), ma **solo agli utenti loggati** nella lobby (ogni richiesta passa da `auth_request` → `/auth-check/shogun`; chi non è loggato torna al login). Nella lobby la scheda di Shogun diventa "ONLINE" e il pulsante GIOCA apre il gioco in una nuova scheda. Shogun usa percorsi assoluti (`/socket.io`, `/api`), per questo ha una porta dedicata invece di un sotto-percorso.
+
+Variabili opzionali in `.env`: `SHOGUN_PROXY_PORT` (default 8444), `SHOGUN_UPSTREAM_HOST` (default `host-gateway`, cioè l'host Docker). Nota: la porta 3000 di Shogun resta raggiungibile direttamente in LAN; per obbligare il passaggio dalla lobby pubblica Shogun solo sull'IP del bridge Docker (es. `"172.17.0.1:3000:3000"` nel suo compose).
+
 ## Colonna sonora
 
 "Midnight Coin" è un brano lo-fi jazz notturno **originale**, composto e sintetizzato da zero in `tools/music/render.py`: 64 battute a 78 BPM con swing, in Fa minore (intro, strofa, ritornello, break, ritornello finale, outro), armonie jazz (maj9#11, m11, 13, ii-V), spazzole e ride, contrabbasso walking, piano elettrico con tremolo, vibrafono, fiato sintetico soffuso, pad, sidechain, wow & flutter, vinile. Il render offline viene servito come `static/audio/midnight-coin.ogg` (Opus) o `.mp3` e suonato in loop senza stacchi con la Web Audio API; se il file non è disponibile la pagina usa il sintetizzatore in tempo reale. Per rigenerarlo: `./tools/music/build.sh`.

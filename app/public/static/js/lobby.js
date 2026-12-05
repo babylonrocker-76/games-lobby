@@ -31,7 +31,7 @@ function renderBoard(ol, rows) {
 const isSoon = (game) => game.status === 'coming-soon';
 
 function buildSection(game) {
-  if (isSoon(game)) return buildSoonSection(game);
+  if (isSoon(game) || game.status === 'external') return buildSoonSection(game);
   const locked = game.tier === 'premium' && me.user.tier !== 'premium';
   const section = el('section', { class: 'game-section', id: `game-${game.id}`, 'aria-labelledby': `title-${game.id}` });
   section.style.setProperty('--c', game.color);
@@ -67,14 +67,27 @@ function buildSection(game) {
   sections.set(game.id, { badges, ol, pb });
 }
 
-// Scheda di un gioco in arrivo: solo informazioni, non ancora giocabile dalla lobby
+// Pulsante della scheda: gioco esterno avviabile (porta dedicata del proxy) o in arrivo
+function launchButton(game) {
+  if (game.status !== 'external') {
+    return el('button', { class: 'play-btn locked', type: 'button', disabled: 'disabled', text: '\u23F3 PROSSIMAMENTE' });
+  }
+  if (game.tier === 'premium' && me.user.tier !== 'premium') {
+    return el('button', { class: 'play-btn locked', type: 'button', disabled: 'disabled', text: '\uD83D\uDD12 SOLO PREMIUM' });
+  }
+  const port = Number(game.launch?.port);
+  const url = `https://${window.location.hostname}:${port}/`;
+  return el('a', { class: 'play-btn', href: url, target: '_blank', rel: 'noopener noreferrer', text: '\u25B6 GIOCA' });
+}
+
+// Scheda di un gioco in arrivo (solo informazioni) o esterno (si apre in una nuova scheda)
 function buildSoonSection(game) {
   const section = el('section', { class: 'game-section soon', id: `game-${game.id}`, 'aria-labelledby': `title-${game.id}` });
   section.style.setProperty('--c', game.color);
 
   const art = el('div', { class: 'game-art' },
     el('img', { src: game.image, alt: `Schermata di ${game.title}`, loading: 'lazy', decoding: 'async' }),
-    el('span', { class: 'soon-ribbon', text: 'COMING SOON' }));
+    el('span', { class: game.status === 'external' ? 'soon-ribbon live' : 'soon-ribbon', text: game.status === 'external' ? 'ONLINE' : 'COMING SOON' }));
 
   const features = el('div', { class: 'badges' });
   for (const f of game.features || []) features.append(el('span', { class: 'badge feature', text: f }));
@@ -85,7 +98,7 @@ function buildSoonSection(game) {
     el('p', { class: 'desc', text: game.description }),
     el('p', { class: 'controls', text: `COMANDI: ${game.controls}` }),
     features,
-    el('button', { class: 'play-btn locked', type: 'button', disabled: 'disabled', text: '\u23F3 PROSSIMAMENTE' }),
+    launchButton(game),
   );
 
   const badges = el('div', { class: 'badges' });
@@ -94,8 +107,12 @@ function buildSoonSection(game) {
     el('ol', {},
       el('li', {}, el('span', { class: 'n', text: 'GENERE' }), el('span', { class: 's', text: game.genre || '-' })),
       el('li', {}, el('span', { class: 'n', text: 'ACCESSO' }), el('span', { class: 's', text: game.tier === 'premium' ? 'PREMIUM' : 'TUTTI' })),
-      el('li', {}, el('span', { class: 'n', text: 'STATO' }), el('span', { class: 's soon-text', text: 'IN ARRIVO' }))),
-    el('p', { class: 'pb', text: 'Il cabinato e\' in preparazione: presto potrai giocarci direttamente dalla lobby.' }),
+      el('li', {}, el('span', { class: 'n', text: 'STATO' }), game.status === 'external'
+        ? el('span', { class: 's', text: 'DISPONIBILE' })
+        : el('span', { class: 's soon-text', text: 'IN ARRIVO' }))),
+    el('p', { class: 'pb', text: game.status === 'external'
+      ? 'Il gioco si apre in una nuova scheda, con il tuo accesso alla lobby.'
+      : 'Il cabinato e\' in preparazione: presto potrai giocarci direttamente dalla lobby.' }),
     badges);
 
   section.append(art, info, board);

@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { config } from './config.js';
 import { migrate, pool } from './db.js';
 import { redis, connectRedis } from './redis.js';
-import { GAMES, GAME_IDS, canPlay, isPlayable, publicGame } from './games.js';
+import { GAMES, GAME_IDS, canPlay, canLaunch, isPlayable, publicGame } from './games.js';
 import {
   securityHeaders, permissionsPolicy, noStore, globalLimiter, apiLimiter, loginLimiter,
   registerLimiter, scoreLimiter, adminLimiter, csrfProtection, issueCsrfToken, requireJson,
@@ -107,6 +107,17 @@ const sendPage = (file) => (_req, res) => {
 
 app.get('/', sendPage('index.html'));
 app.get('/lobby', requireAuthPage, sendPage('lobby.html'));
+
+// Controllo d'accesso per i giochi esterni: lo chiama nginx (auth_request) prima di
+// inoltrare ogni richiesta al gioco. 204 = ok, 401 = non loggato, 403 = non autorizzato.
+app.get('/auth-check/:gameId', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const game = Object.hasOwn(GAMES, req.params.gameId) ? GAMES[req.params.gameId] : null;
+  if (!game) return res.sendStatus(404);
+  const user = await optionalUser(req);
+  if (!user) return res.sendStatus(401);
+  return res.sendStatus(canLaunch(user, game) ? 204 : 403);
+});
 app.get('/play/:gameId', requireAuthPage, (req, res, next) => {
   const game = Object.hasOwn(GAMES, req.params.gameId) ? GAMES[req.params.gameId] : null;
   if (!game || !isPlayable(game)) return res.redirect(303, '/lobby');
