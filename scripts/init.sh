@@ -82,6 +82,21 @@ else
   echo "[skip] certificato gia' presente (cancella nginx/certs/ per rigenerarlo)"
 fi
 
+# Password dell'amministratore di Portainer (letta solo al primo avvio di Portainer)
+mkdir -p secrets && chmod 700 secrets
+if [ ! -s secrets/portainer_admin_password ]; then
+  (umask 077; printf '%s' "$(rand 28)" > secrets/portainer_admin_password)
+  echo "[ok] password admin di Portainer creata in secrets/portainer_admin_password (utente: admin)"
+else
+  echo "[skip] password di Portainer gia' presente"
+fi
+if [ ! -s secrets/portainer_db_key ]; then
+  (umask 077; printf '%s' "$(rand 48)" > secrets/portainer_db_key)
+  echo "[ok] chiave di cifratura del database di Portainer creata"
+fi
+
 echo
 echo "Avvia con:  docker compose up -d --build"
 echo "Poi apri:   https://${LOBBY_HOST}:$(grep -E '^HTTPS_PORT=' .env | cut -d= -f2- || echo 8443)"
+PP=$(grep -E '^PORTAINER_PORT=' .env | cut -d= -f2- || true)
+echo "Portainer:  https://${LOBBY_HOST}:${PP:-9443}  (utente admin, password: cat secrets/portainer_admin_password)"

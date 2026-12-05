@@ -222,6 +222,45 @@ services:
       resources:
         limits: { cpus: "0.25", memory: 64M }
 
+  # Portainer CE: interfaccia web per vedere e gestire i container.
+  # ATTENZIONE: ha accesso PIENO al socket Docker (= root sull'host). Per questo:
+  #  - versione fissata, solo HTTPS (HTTP disattivato), certificato della lobby;
+  #  - porta separata (9443), pubblicabile su un solo IP con PORTAINER_BIND in .env;
+  #  - password admin generata da init.sh e passata come secret (nessuna schermata di setup esposta);
+  #  - database interno cifrato con una chiave generata da init.sh;
+  #  - nessun agent e nessun tunnel Edge (porta 8000 NON pubblicata);
+  #  - rete propria, scollegata da DB, Redis, lobby e orchestratore.
+  # Per non avviarlo: commenta il servizio oppure `docker compose stop portainer`.
+  portainer:
+    <<: *hardening
+    image: portainer/portainer-ce:2.45.4
+    command:
+      - --http-disabled
+      - --bind-https=:9443
+      - --tlscert=/certs/server.crt
+      - --tlskey=/certs/server.key
+      - --tunnel-addr=127.0.0.1   # tunnel Edge solo interno al container, mai pubblicato
+      - --admin-password-file=/run/secrets/portainer_admin_password
+    cap_add:
+      - DAC_OVERRIDE   # serve a leggere il secret (file 600 del proprietario) e il socket
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    secrets:
+      - portainer_admin_password
+      - source: portainer_db_key   # cifra il database interno di Portainer (credenziali, impostazioni)
+        target: portainer
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./nginx/certs:/certs:ro
+      - portainer-data:/data
+    ports:
+      - "${PORTAINER_BIND:-0.0.0.0}:${PORTAINER_PORT:-9443}:9443"
+    networks: [mgmt]
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 256M }
+
 networks:
   frontend: {}
   backend:
@@ -232,7 +271,15 @@ networks:
     internal: true   # orchestratore <-> guardia del socket Docker
   games:
     internal: true   # server di gioco gestiti
+  mgmt: {}           # solo Portainer
 
 volumes:
   db-data: {}
   redis-data: {}
+  portainer-data: {}
+
+secrets:
+  portainer_admin_password:
+    file: ./secrets/portainer_admin_password
+  portainer_db_key:
+    file: ./secrets/portainer_db_key

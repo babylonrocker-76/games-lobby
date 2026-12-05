@@ -19,6 +19,8 @@ Browser ──HTTPS──► proxy (nginx, non-root)  ──►  app (Node.js 22
                                                                             classifiche, stato dei game server
 ```
 
+Portainer (porta 9443, solo HTTPS) è un servizio a parte per gestire i container: vedi la sezione dedicata.
+
 `db` e `redis` stanno su una rete Docker `internal`, quindi non sono raggiungibili né da Internet né dall'host.
 
 ## Avvio sul server Docker in rete locale
@@ -86,12 +88,49 @@ docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d --build
 
 In questa modalità nginx non pubblica porte sull'host, riceve il traffico solo da Traefik e accetta `X-Forwarded-For` solo dalle reti private Docker, così rate limit e blocchi lavorano sull'IP vero del giocatore.
 
-### Promuovere un giocatore a PREMIUM
+### Promuovere un giocatore a PREMIUM o AMMINISTRATORE
+
+Sono due cose indipendenti: **premium** sblocca i cabinati riservati, **admin** mostra in lobby il pannello SALA MACCHINE (accendere/spegnere i server dei giochi). Un utente può essere admin e guest insieme. Il cambio ha effetto al primo ricaricamento della lobby, senza rifare il login.
 
 ```bash
-docker compose exec app node src/cli/set-tier.js <username> premium
-docker compose exec app node src/cli/set-tier.js <username> guest
+docker compose exec app node src/cli/set-tier.js <username> premium   # oppure guest
+docker compose exec app node src/cli/set-admin.js <username> on       # oppure off
 ```
+
+## Portainer (gestione dei container)
+
+Lo stack include **Portainer CE 2.45.4 LTS** (versione fissata) per vedere e gestire i container dal browser:
+
+```
+https://<IP-del-server>:9443      utente: admin
+cat secrets/portainer_admin_password   # password generata da scripts/init.sh
+```
+
+Al primo accesso scegli l'ambiente **local** (il socket Docker è già montato). La password viene letta solo al primo avvio: se la cambi da Portainer, il file non conta più.
+
+> ⚠️ **Rischio.** Portainer ha accesso **completo** al socket Docker: chi entra in Portainer può avviare container privilegiati e quindi controllare l'intero server (equivale a root sull'host). La lobby, invece, passa per l'orchestratore e la guardia, che permettono solo start/stop dei server di gioco etichettati. Tratta la password di Portainer come quella di root.
+
+Protezioni applicate:
+
+- solo **HTTPS** (`--http-disabled`), con lo stesso certificato della lobby; HTTP 9000 e tunnel Edge 8000 non sono pubblicati (il tunnel ascolta solo su `127.0.0.1` dentro il container); nessun agent;
+- **password admin** casuale generata da `init.sh` e passata come Docker secret: la schermata di "crea amministratore" non è mai esposta;
+- **database interno cifrato** con una chiave generata da `init.sh` (`secrets/portainer_db_key`);
+- `secrets/` è in `.gitignore`, con permessi 700/600;
+- rete Docker propria (`mgmt`), scollegata da DB, Redis, lobby e orchestratore;
+- filesystem in sola lettura, `no-new-privileges`, tutte le capability tolte tranne `DAC_OVERRIDE`, limiti di CPU e RAM.
+
+Per restringere ancora:
+
+```bash
+# in .env: pubblica Portainer su un solo indirizzo (es. solo dall'host, poi tunnel SSH)
+PORTAINER_BIND=127.0.0.1        # ssh -L 9443:127.0.0.1:9443 utente@server
+PORTAINER_PORT=9443
+```
+
+- firewall sull'host per aprire la 9443 solo al tuo PC;
+- in Portainer: *Settings → Authentication* per ridurre la durata della sessione;
+- quando non serve: `docker compose stop portainer` (la lobby continua a funzionare);
+- **non** esporre mai la 9443 su Internet né dietro Traefik pubblico.
 
 ## Sicurezza
 

@@ -2,3 +2,4 @@
 nginx/certs/
 node_modules/
 *.log
+secrets/
