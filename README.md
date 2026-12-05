@@ -122,7 +122,13 @@ In questa modalità (`docker-compose.traefik.yml`, scelto in `.env` con `COMPOSE
   mantiene i suoi limiti per IP e accetta `X-Forwarded-For` solo dalle reti private Docker, quindi lavora sull'IP vero del giocatore;
 - il **Portainer della lobby viene spento** (resta definito, i dati restano nel volume): si usa quello dell'edge stack,
   raggiungibile solo dalla LAN. `--no-traefik` lo riaccende;
-- Shogun per ora resta scollegato in questa modalità: avrà il suo sottodominio (`shogun.babylonrocker.eu`) in un passo successivo.
+- **Giochi sui sottodomini** (avviati dall'edge stack con `scripts/app.sh`, senza toccare i loro repository):
+  - `--with-shogun`: la scheda di Shogun apre `https://shogun.babylonrocker.eu`, **solo per utenti loggati**.
+    GIOCA passa da `/launch/shogun`, che crea un *pass* (cookie HttpOnly/Secure sul dominio padre, valido solo per
+    Shogun, solo finché la sessione della lobby esiste e solo dallo stesso browser). Traefik chiede alla lobby
+    `/auth-check/shogun` a ogni richiesta (forwardAuth): senza pass si torna al login della lobby; logout = pass annullato.
+  - `--with-spacex`: la scheda di Dominio Profondo apre `https://spacex.babylonrocker.eu` (ha già i suoi account).
+  - `--without-shogun` / `--without-spacex` tolgono le schede.
 
 Se in `.env` avevi impostato a mano `PUBLIC_ORIGIN`, toglilo: dietro Traefik vale `https://<LOBBY_DOMAIN>`.
 

@@ -37,7 +37,7 @@ function cookieOptions() {
     httpOnly: true,
     secure: true,
     sameSite: 'lax',
-    maxAge: config.sessionTtlSeconds * 1000,
+    // cookie di sessione del browser: la scadenza vera e' in Redis, rinnovata mentre si gioca
   };
 }
 
