@@ -86,7 +86,7 @@ export const GAME_IDS = Object.keys(GAMES);
 //  - <GIOCO>_PORT porta HTTPS del proxy della lobby (modalita' LAN), es. SHOGUN_PORT=8444
 const EXTERNAL = {
   shogun: { port: 'SHOGUN_PORT', url: 'SHOGUN_URL', pass: true },
-  'dominio-profondo': { url: 'DOMINIO_PROFONDO_URL', pass: false },
+  'dominio-profondo': { url: 'DOMINIO_PROFONDO_URL', pass: true },
 };
 const externalCfg = {};
 for (const [id, env] of Object.entries(EXTERNAL)) {

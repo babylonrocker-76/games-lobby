@@ -1,3 +1,4 @@
+import { initSecurityPanel } from './security-panel.js';
 import { api, el, toast, fmt, initCsrf } from './common.js';
 import { bindMusicToggle } from './music.js?v=4';
 import { GAME_MODULES } from './games/index.js';
@@ -230,6 +231,15 @@ async function main() {
   const tier = $('player-tier');
   tier.textContent = me.user.tier.toUpperCase();
   tier.className = `tier ${me.user.tier === 'premium' ? 'premium' : 'guest'}`;
+
+  // 2FA obbligatoria ancora da attivare: solo il pannello sicurezza, poi si ricarica la lobby
+  if (me.twofa?.mustSetup) {
+    document.querySelector('.lobby-sub').hidden = true;
+    document.querySelector('.stats-bar').hidden = true;
+    await initSecurityPanel(me, { forced: true, onActivated: () => window.location.reload() });
+    return;
+  }
+  initSecurityPanel(me);
 
   ({ games } = await api('/api/games'));
   games.forEach(buildSection);

@@ -63,6 +63,9 @@ services:
       TRUST_PROXY: "1"
       ORCH_URL: http://orchestrator:7000
       ORCH_TOKEN: ${ORCH_TOKEN:?esegui scripts/init.sh}
+      # verifica in due passaggi: chiave di cifratura dei segreti e obbligo (off | admin | all)
+      TOTP_KEY: ${TOTP_KEY:?esegui scripts/init.sh}
+      REQUIRE_2FA: ${REQUIRE_2FA:-admin}
       # Indirizzi da cui si apre la lobby (controllo Origin anti-CSRF), separati da virgola
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-https://${LOBBY_HOST:-localhost}:${HTTPS_PORT:-8443},https://localhost:${HTTPS_PORT:-8443}}
     expose: ["3000"]

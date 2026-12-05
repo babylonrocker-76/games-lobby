@@ -127,10 +127,27 @@ In questa modalità (`docker-compose.traefik.yml`, scelto in `.env` con `COMPOSE
     GIOCA passa da `/launch/shogun`, che crea un *pass* (cookie HttpOnly/Secure sul dominio padre, valido solo per
     Shogun, solo finché la sessione della lobby esiste e solo dallo stesso browser). Traefik chiede alla lobby
     `/auth-check/shogun` a ogni richiesta (forwardAuth): senza pass si torna al login della lobby; logout = pass annullato.
-  - `--with-spacex`: la scheda di Dominio Profondo apre `https://spacex.babylonrocker.eu` (ha già i suoi account).
+  - `--with-spacex`: la scheda di Dominio Profondo apre `https://spacex.babylonrocker.eu`, con lo stesso pass di Shogun
+    (gli account interni del gioco sono spenti dall'edge stack: un solo login, quello della lobby).
   - `--without-shogun` / `--without-spacex` tolgono le schede.
 
 Se in `.env` avevi impostato a mano `PUBLIC_ORIGIN`, toglilo: dietro Traefik vale `https://<LOBBY_DOMAIN>`.
+
+## Verifica in due passaggi (2FA)
+
+Un solo accesso per tutto: il login della lobby (password + codice dell'app di autenticazione) apre anche
+Shogun e Dominio Profondo, che dietro Traefik accettano solo il pass della lobby.
+
+- Si attiva dalla lobby, pulsante **2FA** in alto: QR da inquadrare con Google/Microsoft Authenticator, Aegis,
+  1Password..., poi 10 **codici di recupero** monouso da conservare (mostrati una sola volta).
+- Al login, dopo la password, viene chiesto il codice di 6 cifre (oppure un codice di recupero).
+- `REQUIRE_2FA` in `.env`: `admin` (default: obbligatoria per gli amministratori), `all` (per tutti), `off`.
+  Chi deve attivarla vede solo il pannello di attivazione finché non lo fa; niente giochi.
+- Sicurezza: segreti cifrati con AES-256-GCM (chiave `TOTP_KEY` in `.env`, generata da `init.sh`: **non cambiarla**,
+  le 2FA attive smetterebbero di funzionare), codici di recupero salvati solo come hash, ogni codice vale una volta,
+  dopo 5 codici sbagliati l'account si blocca per 15 minuti, limiti per IP.
+- Telefono perso e niente codici di recupero: un amministratore può azzerare la 2FA dell'utente con
+  `docker compose exec db psql -U arcade -d arcade -c "UPDATE users SET totp_enabled=false, totp_secret=NULL, totp_recovery=NULL WHERE lower(username)=lower('NOME')"`.
 
 ### Promuovere un giocatore a PREMIUM o AMMINISTRATORE
 

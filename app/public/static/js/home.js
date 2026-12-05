@@ -18,6 +18,7 @@ function showTab(which) {
   const login = which === 'login';
   loginForm.hidden = !login;
   registerForm.hidden = login;
+  twofaForm.hidden = true;
   $('tab-login').classList.toggle('active', login);
   $('tab-register').classList.toggle('active', !login);
   $('tab-login').setAttribute('aria-selected', String(login));
@@ -63,6 +64,19 @@ document.addEventListener('keydown', (e) => {
 $('tab-login').addEventListener('click', () => showTab('login'));
 $('tab-register').addEventListener('click', () => showTab('register'));
 
+const twofaForm = $('twofa-form');
+
+// secondo passaggio del login (2FA): nasconde username/password e chiede il codice
+function showTwofa(on) {
+  twofaForm.hidden = !on;
+  loginForm.hidden = on;
+  if (on) {
+    twofaForm.reset();
+    twofaForm.querySelector('button').disabled = false;
+    twofaForm.querySelector('input').focus();
+  }
+}
+
 async function submit(form, path, payload) {
   const btn = form.querySelector('button[type="submit"]');
   btn.disabled = true;
@@ -70,13 +84,22 @@ async function submit(form, path, payload) {
   try {
     const res = await api(path, { method: 'POST', body: payload });
     errorBox.textContent = '';
+    if (res.need2fa) { btn.disabled = false; showTwofa(true); return; }
+    if (res.usedRecovery) errorBox.textContent = 'Hai usato un codice di recupero: generane di nuovi dalla lobby (2FA).';
     btn.textContent = 'GET READY...';
     setTimeout(() => window.location.assign(res.redirect || '/lobby'), 350);
   } catch (err) {
     errorBox.textContent = err.message;
     btn.disabled = false;
+    if (form === twofaForm && /scadut|bloccato/i.test(err.message)) showTwofa(false);
   }
 }
+
+twofaForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const code = String(new FormData(twofaForm).get('code') || '').trim();
+  submit(twofaForm, '/api/auth/2fa', { code });
+});
 
 loginForm.addEventListener('submit', (e) => {
   e.preventDefault();

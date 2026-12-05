@@ -6,8 +6,8 @@
   <meta name="referrer" content="no-referrer">
   <title>LOBBY - NEON NIGHT ARCADE</title>
   <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/css/arcade.css?v=5">
-  <script type="module" src="/static/js/lobby.js?v=5"></script>
+  <link rel="stylesheet" href="/static/css/arcade.css?v=6">
+  <script type="module" src="/static/js/lobby.js?v=6"></script>
 </head>
 <body class="lobby">
   <div class="crt" aria-hidden="true"></div>
@@ -20,6 +20,7 @@
         <span id="player-name">PLAYER</span>
         <span class="tier guest" id="player-tier">GUEST</span>
       </div>
+      <button id="security-toggle" class="btn-icon" type="button" aria-controls="security-panel">&#128275; 2FA</button>
       <button id="music-toggle" class="btn-icon" type="button" aria-pressed="false">&#9835; MUSICA: OFF</button>
       <button id="logout" class="btn-ghost" type="button">LOGOUT</button>
     </div>
@@ -35,6 +36,14 @@
       <div class="stat"><div class="k">GIOCATORI REGISTRATI</div><div class="v" id="s-players">--</div></div>
       <div class="stat"><div class="k">MEMBRI PREMIUM</div><div class="v" id="s-premium">--</div></div>
       <div class="stat"><div class="k">PARTITE GIOCATE</div><div class="v" id="s-plays">--</div></div>
+    </section>
+
+    <section class="security-panel" id="security-panel" aria-labelledby="security-title" hidden>
+      <div class="admin-head">
+        <h2 id="security-title">&#128274; SICUREZZA ACCOUNT</h2>
+        <p>Verifica in due passaggi: un solo accesso, valido per la lobby e per tutti i giochi.</p>
+      </div>
+      <div id="security-body"></div>
     </section>
 
     <section class="admin-panel" id="admin-panel" aria-labelledby="admin-title" hidden>

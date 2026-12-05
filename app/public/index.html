@@ -10,9 +10,9 @@
   <link rel="preload" href="/static/fonts/monoton.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/static/fonts/orbitron.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/static/fonts/press-start-2p.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/static/css/arcade.css?v=5">
-  <link rel="stylesheet" href="/static/css/home.css?v=5">
-  <script type="module" src="/static/js/home.js?v=5"></script>
+  <link rel="stylesheet" href="/static/css/arcade.css?v=6">
+  <link rel="stylesheet" href="/static/css/home.css?v=6">
+  <script type="module" src="/static/js/home.js?v=6"></script>
 </head>
 <body class="home">
   <div class="crt" aria-hidden="true"></div>
@@ -132,6 +132,14 @@
           <input name="password" type="password" autocomplete="current-password" maxlength="128" required>
         </label>
         <button class="btn-neon" type="submit">PRESS START</button>
+      </form>
+
+      <form id="twofa-form" class="auth-form" autocomplete="off" novalidate hidden>
+        <p class="small">VERIFICA IN DUE PASSAGGI: scrivi il codice di 6 cifre dell'app di autenticazione, oppure un codice di recupero.</p>
+        <label>CODICE
+          <input name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="16" required spellcheck="false" autocapitalize="off">
+        </label>
+        <button class="btn-neon" type="submit">CONTINUA</button>
       </form>
 
       <form id="register-form" class="auth-form" autocomplete="on" novalidate hidden>
