@@ -15,7 +15,6 @@
   <script type="module" src="/static/js/home.js"></script>
 </head>
 <body class="home">
-  <canvas id="scene" aria-hidden="true"></canvas>
   <div class="crt" aria-hidden="true"></div>
 
   <header class="home-nav">
@@ -33,29 +32,47 @@
   </header>
 
   <main>
-    <section class="hero2" aria-labelledby="title">
-      <div class="hero2-inner">
-        <p class="kicker">&#9733; PLAYER 1 <span class="blink">READY</span> &#9733;</p>
-        <h1 id="title" class="title">
-          <span class="neon-tube">Neon Night</span>
-          <span class="chrome">ARCADE</span>
-        </h1>
-        <p class="tagline2">LA SALA GIOCHI CHE NON CHIUDE MAI</p>
+    <section class="hall" id="top" aria-labelledby="title">
+      <canvas id="hall" aria-hidden="true"></canvas>
 
-        <div class="cta">
-          <button id="insert-coin" class="coin-btn" type="button">
-            <span class="coin" aria-hidden="true">1</span>INSERT COIN<span class="pulse" aria-hidden="true"></span>
-          </button>
-          <button id="new-player" class="ghost-btn" type="button">NUOVO GIOCATORE</button>
+      <!-- insegna al neon appesa -->
+      <div class="sign" id="sign">
+        <span class="chain left" aria-hidden="true"></span><span class="chain right" aria-hidden="true"></span>
+        <div class="sign-board">
+          <span class="bulbs top" aria-hidden="true"></span><span class="bulbs bottom" aria-hidden="true"></span>
+          <span class="bolt tl" aria-hidden="true"></span><span class="bolt tr" aria-hidden="true"></span>
+          <span class="bolt bl" aria-hidden="true"></span><span class="bolt br" aria-hidden="true"></span>
+          <h1 id="title" class="sign-title">
+            <span class="tube" aria-label="Neon Night"><span>N</span><span>e</span><span>o</span><span>n</span>&nbsp;<span>N</span><span class="broken">i</span><span>g</span><span>h</span><span>t</span></span>
+            <span class="chrome" data-text="ARCADE">ARCADE</span>
+          </h1>
+          <p class="sign-sub"><span class="dot" aria-hidden="true"></span>OPEN 24H &middot; EST. 1984<span class="dot" aria-hidden="true"></span></p>
         </div>
-
-        <dl class="scoreboard" aria-live="polite">
-          <div><dt>ONLINE ORA</dt><dd id="st-online">000</dd></div>
-          <div><dt>GIOCATORI</dt><dd id="st-players">000</dd></div>
-          <div><dt>PARTITE</dt><dd id="st-plays">000</dd></div>
-          <div><dt>CABINATI</dt><dd id="st-cabs">00</dd></div>
-        </dl>
       </div>
+
+      <!-- pannello comandi -->
+      <div class="deck" id="deck">
+        <div class="deck-face">
+          <dl class="led-board" aria-live="polite">
+            <div><dt>ONLINE</dt><dd id="st-online">000</dd></div>
+            <div><dt>GIOCATORI</dt><dd id="st-players">000</dd></div>
+            <div><dt>PARTITE</dt><dd id="st-plays">000</dd></div>
+            <div><dt>CABINATI</dt><dd id="st-cabs">00</dd></div>
+          </dl>
+
+          <button id="insert-coin" class="coin-door" type="button" aria-label="Inserisci un gettone: accedi alla sala">
+            <span class="door-slot" aria-hidden="true"><span class="coin-drop"></span></span>
+            <span class="door-text">INSERT COIN</span>
+            <span class="door-price" aria-hidden="true">1 COIN &middot; 1 CREDIT</span>
+          </button>
+
+          <div class="start-group">
+            <button id="new-player" class="arcade-btn" type="button" aria-label="Nuovo giocatore: registrati"><span>1P</span></button>
+            <span class="start-label">NUOVO<br>GIOCATORE</span>
+          </div>
+        </div>
+      </div>
+
       <a class="scroll-hint" href="#cabinati">SCOPRI LA SALA</a>
     </section>
 

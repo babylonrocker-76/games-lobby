@@ -1,6 +1,6 @@
 import { api, initCsrf, el } from './common.js';
 import { music, bindMusicToggle, wantsMusic } from './music.js';
-import { startScene } from './scene.js';
+import { startHall } from './hall.js';
 import { GAME_MODULES } from './games/index.js';
 
 const $ = (id) => document.getElementById(id);
@@ -10,7 +10,7 @@ const registerForm = $('register-form');
 const errorBox = $('auth-error');
 
 bindMusicToggle($('music-toggle'));
-startScene($('scene'));
+startHall($('hall'), { onReady: () => document.body.classList.add('powered') });
 
 const led = (n, digits = 3) => String(Math.max(0, Number(n) || 0)).padStart(digits, '0');
 
@@ -38,9 +38,16 @@ async function openModal(tab = 'login') {
 
 function closeModal() { modal.hidden = true; }
 
-$('insert-coin').addEventListener('click', () => {
+// il gettone cade nella fessura prima di aprire il pannello di accesso
+const coinDoor = $('insert-coin');
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+coinDoor.addEventListener('click', () => {
   if (wantsMusic() && !music.playing) music.start();
-  openModal();
+  if (reducedMotion) { openModal(); return; }
+  coinDoor.classList.remove('inserting');
+  void coinDoor.offsetWidth; // riavvia l'animazione
+  coinDoor.classList.add('inserting');
+  setTimeout(() => openModal(), 520);
 });
 $('new-player').addEventListener('click', () => {
   if (wantsMusic() && !music.playing) music.start();
@@ -176,3 +183,27 @@ const nav = document.querySelector('.home-nav');
 const onScroll = () => nav.classList.toggle('scrolled', window.scrollY > 40);
 window.addEventListener('scroll', onScroll, { passive: true });
 onScroll();
+
+// parallax leggero di insegna e pannello col mouse
+const hall = $('top');
+if (!reducedMotion && window.matchMedia('(pointer: fine)').matches) {
+  let raf = 0;
+  hall.addEventListener('pointermove', (e) => {
+    if (raf) return;
+    raf = requestAnimationFrame(() => {
+      raf = 0;
+      const r = hall.getBoundingClientRect();
+      hall.style.setProperty('--px', (((e.clientX - r.left) / r.width) * 2 - 1).toFixed(3));
+      hall.style.setProperty('--py', (((e.clientY - r.top) / r.height) * 2 - 1).toFixed(3));
+    });
+  });
+}
+
+// le sezioni sotto la sala entrano in scena durante lo scorrimento
+const revealables = document.querySelectorAll('.band .section-title, .band .section-sub, .cab-row, .feat');
+if ('IntersectionObserver' in window && !reducedMotion) {
+  const io = new IntersectionObserver((entries) => {
+    for (const en of entries) if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); }
+  }, { threshold: 0.15 });
+  revealables.forEach((n) => { n.classList.add('reveal'); io.observe(n); });
+}
