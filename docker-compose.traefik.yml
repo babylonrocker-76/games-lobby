@@ -29,6 +29,8 @@ services:
       traefik.http.middlewares.lobby-auth-shogun.forwardauth.trustForwardHeader: "false"
       traefik.http.middlewares.lobby-auth-dominio-profondo.forwardauth.address: http://games-lobby:8080/auth-check/dominio-profondo?redirect=1
       traefik.http.middlewares.lobby-auth-dominio-profondo.forwardauth.trustForwardHeader: "false"
+      traefik.http.middlewares.lobby-auth-terre-perdute.forwardauth.address: http://games-lobby:8080/auth-check/terre-perdute?redirect=1
+      traefik.http.middlewares.lobby-auth-terre-perdute.forwardauth.trustForwardHeader: "false"
     networks:
       edge:
         aliases: [games-lobby]                  # nome con cui Traefik chiama /auth-check
@@ -37,10 +39,11 @@ services:
   app:
     environment:
       PUBLIC_ORIGIN: https://${LOBBY_DOMAIN:?imposta LOBBY_DOMAIN in .env}
-      # giochi sui sottodomini (li scrive install.sh con --with-shogun / --with-spacex)
+      # giochi sui sottodomini (li scrive install.sh con --with-shogun / --with-spacex / --with-continente)
       GAME_PASS_DOMAIN: ${GAME_PASS_DOMAIN:-}
       SHOGUN_URL: ${SHOGUN_URL:-}
       DOMINIO_PROFONDO_URL: ${DOMINIO_PROFONDO_URL:-}
+      TERRE_PERDUTE_URL: ${TERRE_PERDUTE_URL:-}
 
   # Portainer passa all'edge stack: qui resta definito ma non parte (profilo mai attivato).
   # I suoi dati (volume games-lobby_portainer-data) non vengono cancellati.

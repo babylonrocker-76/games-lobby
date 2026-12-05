@@ -19,6 +19,8 @@
 #   --without-shogun disattiva il collegamento a Shogun
 #   --with-spacex    dietro Traefik: scheda di Dominio Profondo che apre https://spacex.<dominio>
 #   --without-spacex disattiva il collegamento a Dominio Profondo
+#   --with-continente    dietro Traefik: scheda di Terre Perdute che apre https://continente-perduto.<dominio>
+#   --without-continente disattiva il collegamento a Terre Perdute
 #   --domain NOME    pubblica la lobby su Internet dietro l'edge stack (Traefik), es. lobby.babylonrocker.eu
 #                    (l'edge stack deve essere gia' installato: repo babylonrocker-76/edge-stack)
 #   --no-traefik     torna alla modalita' LAN (HTTPS self-signed su :8443, Portainer della lobby su :9443)
@@ -26,7 +28,7 @@
 set -euo pipefail
 
 REPO="git@github.com:babylonrocker-76/games-lobby.git"
-DIR=""; HOST=""; RESET=0; YES=0; ADMIN=""; PREMIUM=""; SHOGUN=""; SPACEX=""; TRAEFIK=""; DOMAIN=""
+DIR=""; HOST=""; RESET=0; YES=0; ADMIN=""; PREMIUM=""; SHOGUN=""; SPACEX=""; CONTINENTE=""; TRAEFIK=""; DOMAIN=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -41,9 +43,11 @@ while [ $# -gt 0 ]; do
     --without-shogun) SHOGUN=off; shift ;;
     --with-spacex) SPACEX=on; shift ;;
     --without-spacex) SPACEX=off; shift ;;
+    --with-continente) CONTINENTE=on; shift ;;
+    --without-continente) CONTINENTE=off; shift ;;
     --domain) TRAEFIK=on; DOMAIN="$2"; shift 2 ;;
     --no-traefik) TRAEFIK=off; shift ;;
-    -h|--help) sed -n '2,28p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
     *) echo "Opzione sconosciuta: $1 (usa --help)"; exit 2 ;;
   esac
 done
@@ -107,6 +111,8 @@ case "$CUR" in *shogun*)  SHOGUN_ON=on ;;  *) SHOGUN_ON=off ;; esac
 grep -qE '^SHOGUN_URL=.+' .env && SHOGUN_ON=on
 grep -qE '^DOMINIO_PROFONDO_URL=.+' .env && SPACEX_ON=on || SPACEX_ON=off
 [ -z "$SPACEX" ] || SPACEX_ON="$SPACEX"
+grep -qE '^TERRE_PERDUTE_URL=.+' .env && CONTINENTE_ON=on || CONTINENTE_ON=off
+[ -z "$CONTINENTE" ] || CONTINENTE_ON="$CONTINENTE"
 [ -z "$TRAEFIK" ] || TRAEFIK_ON="$TRAEFIK"
 [ -z "$SHOGUN" ] || SHOGUN_ON="$SHOGUN"
 
@@ -130,6 +136,7 @@ if [ "$TRAEFIK_ON" = on ]; then
   setenv GAME_PASS_DOMAIN "$PARENT"
   if [ "$SHOGUN_ON" = on ]; then setenv SHOGUN_URL "https://shogun.$PARENT"; else setenv SHOGUN_URL ""; fi
   if [ "$SPACEX_ON" = on ]; then setenv DOMINIO_PROFONDO_URL "https://spacex.$PARENT"; else setenv DOMINIO_PROFONDO_URL ""; fi
+  if [ "$CONTINENTE_ON" = on ]; then setenv TERRE_PERDUTE_URL "https://continente-perduto.$PARENT"; else setenv TERRE_PERDUTE_URL ""; fi
 elif [ "$SHOGUN_ON" = on ]; then
   FILES="$FILES:docker-compose.shogun.yml"
 fi
@@ -183,6 +190,7 @@ if [ "$TRAEFIK_ON" = on ]; then
   echo "  Portainer:  quello dell'edge stack (https://portainer.<dominio>)"
   if [ "$SHOGUN_ON" = on ]; then echo "  Shogun:     https://shogun.${LD#*.}   (solo utenti loggati; avvialo con edge-stack/scripts/app.sh shogun up)"; fi
   if [ "$SPACEX_ON" = on ]; then echo "  Spacex:     https://spacex.${LD#*.}   (avvialo con edge-stack/scripts/app.sh spacex up)"; fi
+  if [ "$CONTINENTE_ON" = on ]; then echo "  Terre Perdute: https://continente-perduto.${LD#*.}   (avvialo con edge-stack/scripts/app.sh continente-perduto up)"; fi
 else
   echo "  Lobby:      https://${LH:-localhost}:${HP:-8443}"
   echo "  Portainer:  https://${LH:-localhost}:${PP:-9443}   utente: admin"
