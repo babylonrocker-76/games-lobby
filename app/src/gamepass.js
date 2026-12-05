@@ -11,7 +11,8 @@ import crypto from 'node:crypto';
 import { redis } from './redis.js';
 import { config } from './config.js';
 
-export const PASS_COOKIE = '__Secure-gl_pass';
+// un cookie per gioco: aprire un gioco non invalida il pass dell'altro
+const passCookie = (gameId) => `__Secure-gl_pass_${gameId}`;
 const PREFIX = 'gpass:';
 const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
 
@@ -43,17 +44,17 @@ function cookieOptions() {
 
 // crea il pass per un gioco (chiamato da /launch/:gameId, utente gia' autenticato e autorizzato)
 export async function issuePass(req, res, gameId) {
-  const old = readCookie(req, PASS_COOKIE);
+  const old = readCookie(req, passCookie(gameId));
   if (old && TOKEN_RE.test(old)) await redis.del(PREFIX + old);
   const token = crypto.randomBytes(32).toString('base64url');
   const data = JSON.stringify({ sid: req.sessionID, uid: req.user.id, game: gameId, ua: ua(req) });
   await redis.set(PREFIX + token, data, { EX: config.sessionTtlSeconds });
-  res.cookie(PASS_COOKIE, token, cookieOptions());
+  res.cookie(passCookie(gameId), token, cookieOptions());
 }
 
 // restituisce l'id utente se il pass della richiesta e' valido per il gioco, altrimenti null
 export async function userIdFromPass(req, gameId) {
-  const token = readCookie(req, PASS_COOKIE);
+  const token = readCookie(req, passCookie(gameId));
   if (!token || !TOKEN_RE.test(token)) return null;
   const raw = await redis.get(PREFIX + token);
   if (!raw) return null;
@@ -73,8 +74,10 @@ export async function userIdFromPass(req, gameId) {
   return p.uid;
 }
 
-export function clearPass(req, res) {
-  const token = readCookie(req, PASS_COOKIE);
-  if (token && TOKEN_RE.test(token)) redis.del(PREFIX + token).catch(() => {});
-  if (passDomain) res.clearCookie(PASS_COOKIE, { domain: passDomain, path: '/', secure: true });
+export function clearPass(req, res, gameIds) {
+  for (const id of gameIds) {
+    const token = readCookie(req, passCookie(id));
+    if (token && TOKEN_RE.test(token)) redis.del(PREFIX + token).catch(() => {});
+    if (passDomain) res.clearCookie(passCookie(id), { domain: passDomain, path: '/', secure: true });
+  }
 }

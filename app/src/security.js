@@ -76,6 +76,11 @@ export const apiLimiter = makeLimiter({ prefix: 'api', windowMs: 60_000, limit: 
 export const loginLimiter = makeLimiter({
   prefix: 'login', windowMs: 15 * 60_000, limit: 10, keyGenerator: ipKey, skipSuccessfulRequests: true,
 });
+// codici 2FA sbagliati per IP: 10 ogni 15 minuti (oltre al blocco per account)
+export const twofaLimiter = makeLimiter({
+  prefix: 'twofa', windowMs: 15 * 60_000, limit: 10, keyGenerator: ipKey, skipSuccessfulRequests: true,
+});
+export const twofaSetupLimiter = makeLimiter({ prefix: 'twofasetup', windowMs: 60 * 60_000, limit: 20, keyGenerator: ipKey });
 export const registerLimiter = makeLimiter({ prefix: 'register', windowMs: 60 * 60_000, limit: 5, keyGenerator: ipKey });
 // Invio punteggi: per utente
 export const scoreLimiter = makeLimiter({

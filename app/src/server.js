@@ -14,8 +14,13 @@ import { getUserCached } from './stats.js';
 import {
   securityHeaders, permissionsPolicy, noStore, globalLimiter, apiLimiter, loginLimiter,
   registerLimiter, scoreLimiter, adminLimiter, csrfProtection, issueCsrfToken, requireJson,
+  twofaLimiter, twofaSetupLimiter,
 } from './security.js';
-import { initAuth, register, login, logout, requireAuthApi, requireAuthPage, optionalUser } from './auth.js';
+import {
+  initAuth, register, login, logout, requireAuthApi, requireAuthPage, optionalUser, verify2fa, checkPassword, logEvent,
+} from './auth.js';
+import * as twofa from './twofa.js';
+import { invalidateUser } from './stats.js';
 import { listServers, serverAction } from './orchestrator.js';
 import { q } from './db.js';
 import {
@@ -126,7 +131,7 @@ app.get('/auth-check/:gameId', async (req, res) => {
   const redirect = req.query.redirect === '1';
   const origin = config.allowedOrigins[0];
   if (!user) return redirect ? res.redirect(302, `${origin}/?login=1`) : res.sendStatus(401);
-  if (!canLaunch(user, game)) {
+  if (!canLaunch(user, game) || twofa.mustSetup(user)) {
     return redirect ? res.redirect(302, `${origin}/lobby?locked=${encodeURIComponent(game.id)}`) : res.sendStatus(403);
   }
   return res.sendStatus(204);
@@ -136,7 +141,7 @@ app.get('/auth-check/:gameId', async (req, res) => {
 app.get('/launch/:gameId', requireAuthPage, async (req, res) => {
   const game = Object.hasOwn(GAMES, req.params.gameId) ? GAMES[req.params.gameId] : null;
   const launch = game && externalLaunch(game);
-  if (!launch?.url) return res.redirect(303, '/lobby');
+  if (!launch?.url || twofa.mustSetup(req.user)) return res.redirect(303, '/lobby');
   if (!canLaunch(req.user, game)) return res.redirect(303, '/lobby?locked=' + encodeURIComponent(game.id));
   if (launch.pass) {
     if (!passDomain) {
@@ -150,7 +155,7 @@ app.get('/launch/:gameId', requireAuthPage, async (req, res) => {
 });
 app.get('/play/:gameId', requireAuthPage, (req, res, next) => {
   const game = Object.hasOwn(GAMES, req.params.gameId) ? GAMES[req.params.gameId] : null;
-  if (!game || !isPlayable(game)) return res.redirect(303, '/lobby');
+  if (!game || !isPlayable(game) || twofa.mustSetup(req.user)) return res.redirect(303, '/lobby');
   if (!canPlay(req.user, game)) return res.redirect(303, '/lobby?locked=' + encodeURIComponent(game.id));
   return sendPage('play.html')(req, res, next);
 });
@@ -164,6 +169,46 @@ api.get('/csrf', (req, res) => res.json({ token: issueCsrfToken(req, res) }));
 api.post('/auth/register', registerLimiter, register);
 api.post('/auth/login', loginLimiter, login);
 api.post('/auth/logout', logout);
+api.post('/auth/2fa', twofaLimiter, verify2fa);
+
+// ---- verifica in due passaggi: stato, attivazione, codici di recupero, disattivazione ----
+const twofaCode = z.strictObject({ code: z.string().trim().min(6).max(16) });
+const twofaDisable = z.strictObject({ code: z.string().trim().min(6).max(16), password: z.string().min(1).max(128) });
+
+api.get('/2fa/status', requireAuthApi, async (req, res) => res.json(await twofa.status(req.user)));
+api.post('/2fa/setup', requireAuthApi, twofaSetupLimiter, async (req, res) => {
+  if (req.user.totpEnabled) return res.status(409).json({ error: 'La verifica in due passaggi e\' gia\' attiva.' });
+  return res.json(await twofa.beginSetup(req.user));
+});
+api.post('/2fa/enable', requireAuthApi, twofaLimiter, async (req, res) => {
+  const parsed = twofaCode.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Codice non valido.' });
+  const r = await twofa.finishSetup(req.user, parsed.data.code);
+  if (r.error) return res.status(400).json({ error: r.error });
+  await invalidateUser(req.user.id);
+  await logEvent(req.user.id, '2fa_enabled', req.ip);
+  return res.json({ ok: true, recoveryCodes: r.recoveryCodes });
+});
+api.post('/2fa/recovery-codes', requireAuthApi, twofaLimiter, async (req, res) => {
+  const parsed = twofaCode.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Codice non valido.' });
+  if (!(await twofa.verifyCode(req.user.id, parsed.data.code)).ok) return res.status(401).json({ error: 'Codice non valido.' });
+  const codes = await twofa.newRecovery(req.user);
+  await logEvent(req.user.id, '2fa_recovery_regenerated', req.ip);
+  return res.json({ ok: true, recoveryCodes: codes });
+});
+api.post('/2fa/disable', requireAuthApi, twofaLimiter, async (req, res) => {
+  if (twofa.isRequiredFor(req.user)) return res.status(403).json({ error: 'Per il tuo account la verifica in due passaggi e\' obbligatoria.' });
+  const parsed = twofaDisable.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Dati non validi.' });
+  const okPw = await checkPassword(req.user.id, parsed.data.password);
+  const okCode = okPw && (await twofa.verifyCode(req.user.id, parsed.data.code)).ok;
+  if (!okPw || !okCode) return res.status(401).json({ error: 'Password o codice non validi.' });
+  await twofa.disable(req.user);
+  await invalidateUser(req.user.id);
+  await logEvent(req.user.id, '2fa_disabled', req.ip);
+  return res.json({ ok: true });
+});
 
 api.get('/session', async (req, res) => {
   const user = await optionalUser(req);
@@ -182,6 +227,7 @@ api.get('/me', requireAuthApi, async (req, res) => {
   const bests = await getPersonalBests(req.user.id);
   res.json({
     user: { username: req.user.username, tier: req.user.tier, isAdmin: req.user.isAdmin === true, createdAt: req.user.createdAt },
+    twofa: { enabled: req.user.totpEnabled === true, required: twofa.isRequiredFor(req.user), mustSetup: twofa.mustSetup(req.user) },
     bests,
   });
 });

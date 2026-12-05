@@ -27,6 +27,8 @@ services:
       # se il visitatore ha il pass del gioco; se no lo rimanda al login della lobby
       traefik.http.middlewares.lobby-auth-shogun.forwardauth.address: http://games-lobby:8080/auth-check/shogun?redirect=1
       traefik.http.middlewares.lobby-auth-shogun.forwardauth.trustForwardHeader: "false"
+      traefik.http.middlewares.lobby-auth-dominio-profondo.forwardauth.address: http://games-lobby:8080/auth-check/dominio-profondo?redirect=1
+      traefik.http.middlewares.lobby-auth-dominio-profondo.forwardauth.trustForwardHeader: "false"
     networks:
       edge:
         aliases: [games-lobby]                  # nome con cui Traefik chiama /auth-check

@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { q } from './db.js';
 import { redis } from './redis.js';
 import { clearPass } from './gamepass.js';
+import { GAME_IDS } from './games.js';
+import { verifyCode, mustSetup } from './twofa.js';
 import { config } from './config.js';
 import { withHashSlot, issueCsrfToken } from './security.js';
 import { getUserCached, touchPresence, removePresence } from './stats.js';
@@ -45,7 +47,7 @@ function passwordProblems(username, password) {
   return null;
 }
 
-async function logEvent(userId, event, ip) {
+export async function logEvent(userId, event, ip) {
   try {
     await q('INSERT INTO auth_events (user_id, event, ip) VALUES ($1, $2, $3)', [userId, event, ip || null]);
   } catch (e) {
@@ -98,7 +100,7 @@ export async function login(req, res) {
     return res.status(429).json({ error: 'Troppi tentativi falliti: account bloccato temporaneamente.' });
   }
 
-  const { rows } = await q('SELECT id, username, password_hash, tier FROM users WHERE lower(username) = $1', [lower]);
+  const { rows } = await q('SELECT id, username, password_hash, tier, totp_enabled FROM users WHERE lower(username) = $1', [lower]);
   const user = rows[0];
   const ok = await withHashSlot(async () => {
     try {
@@ -125,10 +127,69 @@ export async function login(req, res) {
     const newHash = await withHashSlot(() => argon2.hash(password, ARGON_OPTS));
     await q('UPDATE users SET password_hash = $1 WHERE id = $2', [newHash, user.id]);
   }
+  if (user.totp_enabled) {
+    // password giusta, manca il secondo passaggio: sessione "in attesa" senza utente (5 minuti)
+    await regenerate(req);
+    req.session.pending2fa = { uid: Number(user.id), at: Date.now(), ua: String(req.get('user-agent') || '').slice(0, 200) };
+    await save(req);
+    await logEvent(user.id, 'login_password_ok', req.ip);
+    return res.json({ ok: true, need2fa: true });
+  }
   await q('UPDATE users SET last_login_at = now() WHERE id = $1', [user.id]);
   await logEvent(user.id, 'login', req.ip);
   await startSession(req, res, user);
   return res.json({ ok: true, user: publicUser(user), redirect: '/lobby' });
+}
+
+const codeSchema = z.strictObject({ code: z.string().trim().min(6).max(16) });
+
+// secondo passaggio del login: codice dell'app di autenticazione o codice di recupero
+export async function verify2fa(req, res) {
+  const parsed = codeSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Codice non valido.' });
+  const p = req.session?.pending2fa;
+  const ua = String(req.get('user-agent') || '').slice(0, 200);
+  if (!p || Date.now() - p.at > 5 * 60_000 || p.ua !== ua) {
+    if (p) await destroy(req);
+    return res.status(401).json({ error: 'Login scaduto: inserisci di nuovo username e password.', restart: true });
+  }
+  const { rows } = await q('SELECT id, username, tier FROM users WHERE id = $1', [p.uid]);
+  const user = rows[0];
+  if (!user) { await destroy(req); return res.status(401).json({ error: 'Login scaduto.', restart: true }); }
+  const lower = user.username.toLowerCase();
+  if (await redis.exists(`auth:lock:${lower}`)) {
+    await destroy(req);
+    return res.status(429).json({ error: 'Troppi tentativi falliti: account bloccato temporaneamente.', restart: true });
+  }
+  const r = await verifyCode(user.id, parsed.data.code);
+  if (!r.ok) {
+    const failKey = `auth:2fafail:${user.id}`;
+    const fails = await redis.incr(failKey);
+    if (fails === 1) await redis.expire(failKey, config.loginLockSeconds);
+    await logEvent(user.id, 'login_2fa_failed', req.ip);
+    if (fails >= config.loginMaxFailuresPerAccount) {
+      await redis.set(`auth:lock:${lower}`, '1', { EX: config.loginLockSeconds });
+      await redis.del(failKey);
+      await logEvent(user.id, 'account_locked', req.ip);
+      await destroy(req);
+      return res.status(429).json({ error: 'Troppi codici sbagliati: account bloccato temporaneamente.', restart: true });
+    }
+    return res.status(401).json({ error: 'Codice non valido.' });
+  }
+  await redis.del(`auth:2fafail:${user.id}`);
+  await q('UPDATE users SET last_login_at = now() WHERE id = $1', [user.id]);
+  await logEvent(user.id, r.usedRecovery ? 'login_recovery_code' : 'login_2fa', req.ip);
+  await startSession(req, res, user);
+  return res.json({ ok: true, user: publicUser(user), redirect: '/lobby', usedRecovery: r.usedRecovery });
+}
+
+// controllo della password per le operazioni sensibili (es. disattivare la 2FA)
+export async function checkPassword(userId, password) {
+  const { rows } = await q('SELECT password_hash FROM users WHERE id = $1', [userId]);
+  if (!rows[0] || typeof password !== 'string' || password.length > 128) return false;
+  return withHashSlot(async () => {
+    try { return await argon2.verify(rows[0].password_hash, password); } catch { return false; }
+  });
 }
 
 async function startSession(req, res, user) {
@@ -148,7 +209,7 @@ export async function logout(req, res) {
     await removePresence(userId);
     await logEvent(userId, 'logout', req.ip);
   }
-  clearPass(req, res);   // il pass dei giochi esterni muore con la sessione
+  clearPass(req, res, GAME_IDS);   // i pass dei giochi esterni muoiono con la sessione
   await destroy(req);
   res.clearCookie(req.app.get('sessionCookieName'), { path: '/' });
   return res.json({ ok: true, redirect: '/' });
@@ -171,9 +232,15 @@ async function loadUser(req) {
   return user;
 }
 
+// con la 2FA obbligatoria ancora da attivare si puo' solo attivarla, vedere il proprio profilo o uscire
+const SETUP_ALLOWED = /^\/(me|session|2fa\/[a-z-]+|auth\/logout)$/;
+
 export async function requireAuthApi(req, res, next) {
   const user = await loadUser(req);
   if (!user) return res.status(401).json({ error: 'Sessione scaduta: effettua di nuovo il login.' });
+  if (mustSetup(user) && !SETUP_ALLOWED.test(req.path)) {
+    return res.status(403).json({ error: 'Attiva la verifica in due passaggi per continuare.', setup2fa: true });
+  }
   req.user = user;
   touchPresence(user.id).catch(() => {});
   return next();
