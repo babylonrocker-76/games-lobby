@@ -50,9 +50,15 @@ app.use(securityHeaders);
 app.use(permissionsPolicy);
 app.use(globalLimiter);
 
-// asset statici (solo lettura, nessun listing di directory, niente dotfile)
+// asset statici (solo lettura, nessun listing di directory, niente dotfile).
+// JS e CSS vengono sempre rivalidati (ETag -> 304): dopo un aggiornamento il browser
+// non resta con script vecchi in cache (es. pannello admin che non compare).
+// Font e immagini cambiano di rado e restano in cache per un giorno.
 app.use('/static', express.static(path.join(PUBLIC, 'static'), {
-  dotfiles: 'deny', index: false, redirect: false, maxAge: '1h', fallthrough: false,
+  dotfiles: 'deny', index: false, redirect: false, fallthrough: false, etag: true, lastModified: true,
+  setHeaders(res, filePath) {
+    res.setHeader('Cache-Control', /\.(js|css|html)$/.test(filePath) ? 'no-cache' : 'public, max-age=86400');
+  },
 }));
 
 app.use(session({
