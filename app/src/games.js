@@ -75,6 +75,23 @@ export const GAMES = Object.freeze({
     maxPointsPerSecond: 0,
     basePoints: 0,
   }),
+  'terre-perdute': Object.freeze({
+    id: 'terre-perdute',
+    title: 'TERRE PERDUTE',
+    tagline: 'Un gioco di conquista e dominio',
+    description: "Gioco da tavolo fantasy su un continente a esagoni sempre diverso. Sbarca con il tuo eroe, esplora terre ignote, razzia i mostri, conquista territori e costruisci torri, citta', castelli e fortezze. Guida i tuoi eserciti fino al trono del Vulcano.",
+    controls: 'MOUSE · partite online con codice di 6 caratteri o in locale sullo stesso schermo',
+    features: ['1-4 GIOCATORI', '4 FAZIONI', 'MAPPA CASUALE', 'MOSTRI ERRANTI', 'INDIGENI', 'CARTE RARE', 'BATTAGLIE A ROUND', 'MUSICA ORIGINALE'],
+    genre: 'STRATEGIA FANTASY A TURNI',
+    image: '/static/img/games/terre-perdute.jpg',
+    status: 'coming-soon',
+    tier: 'guest',
+    color: '#e0b84a',
+    server: 'VULCANO-01 / EU-SOUTH',
+    capacity: 32,
+    maxPointsPerSecond: 0,
+    basePoints: 0,
+  }),
 });
 
 export const GAME_IDS = Object.keys(GAMES);
@@ -87,6 +104,7 @@ export const GAME_IDS = Object.keys(GAMES);
 const EXTERNAL = {
   shogun: { port: 'SHOGUN_PORT', url: 'SHOGUN_URL', pass: true },
   'dominio-profondo': { url: 'DOMINIO_PROFONDO_URL', pass: true },
+  'terre-perdute': { url: 'TERRE_PERDUTE_URL', pass: true },
 };
 const externalCfg = {};
 for (const [id, env] of Object.entries(EXTERNAL)) {
