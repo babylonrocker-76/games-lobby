@@ -1,0 +1,28 @@
+# OPZIONALE: lobby dietro Traefik, che termina il TLS con il certificato del dominio.
+#   docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d --build
+# Richiede in .env: LOBBY_DOMAIN, TRAEFIK_NETWORK (rete docker di Traefik), TRAEFIK_ENTRYPOINT.
+services:
+  proxy:
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/lobby-locations.conf:/etc/nginx/lobby-locations.conf:ro
+      - ./nginx/sites:/etc/nginx/sites:ro       # server block HTTP con IP reali solo da Traefik
+    ports: !reset []                            # nessuna porta sull'host: entra solo Traefik
+    expose: ["8080"]
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: ${TRAEFIK_NETWORK:-traefik}
+      traefik.http.routers.games-lobby.rule: Host(`${LOBBY_DOMAIN:-lobby.example.com}`)
+      traefik.http.routers.games-lobby.entrypoints: ${TRAEFIK_ENTRYPOINT:-websecure}
+      traefik.http.routers.games-lobby.tls: "true"
+      traefik.http.services.games-lobby.loadbalancer.server.port: "8080"
+    networks: [edge, frontend]
+
+  app:
+    environment:
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-https://${LOBBY_DOMAIN:-lobby.example.com}}
+
+networks:
+  edge:
+    name: ${TRAEFIK_NETWORK:-traefik}
+    external: true

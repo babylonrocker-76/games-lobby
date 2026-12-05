@@ -1,7 +1,7 @@
 # Retro Arcade Lobby - stack completo
-# Produzione dietro Traefik:  ./scripts/init.sh && docker compose up -d --build
-# Uso locale (HTTPS self-signed su :8443):
-#   ./scripts/init.sh --local && docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --build
+# Avvio (server in rete locale, HTTPS self-signed su :8443):
+#   ./scripts/init.sh && docker compose up -d --build
+# Dietro Traefik (opzionale): vedi docker-compose.traefik.yml
 name: retro-lobby
 
 x-hardening: &hardening
@@ -17,10 +17,9 @@ x-hardening: &hardening
       max-file: "3"
 
 services:
-  # Reverse proxy interno: rate limiting, limiti di connessioni/body/timeout (anti-DoS).
-  # In produzione sta dietro Traefik, che termina il TLS con il certificato del dominio:
-  # nessuna porta pubblicata sull'host, raggiungibile solo dalla rete di Traefik.
-  # Per l'uso locale con HTTPS self-signed vedi docker-compose.local.yml.
+  # Reverse proxy: HTTPS (certificato self-signed per la rete locale), rate limiting,
+  # limiti di connessioni/body/timeout (anti-DoS). Per metterlo dietro Traefik vedi
+  # docker-compose.traefik.yml.
   proxy:
     <<: *hardening
     image: nginxinc/nginx-unprivileged:1.27-alpine
@@ -30,19 +29,15 @@ services:
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./nginx/lobby-locations.conf:/etc/nginx/lobby-locations.conf:ro
-      - ./nginx/sites:/etc/nginx/sites:ro
-    expose: ["8080"]
-    labels:
-      traefik.enable: "true"
-      traefik.docker.network: ${TRAEFIK_NETWORK:-traefik}
-      traefik.http.routers.games-lobby.rule: Host(`${LOBBY_DOMAIN:-lobby.example.com}`)
-      traefik.http.routers.games-lobby.entrypoints: ${TRAEFIK_ENTRYPOINT:-websecure}
-      traefik.http.routers.games-lobby.tls: "true"
-      traefik.http.services.games-lobby.loadbalancer.server.port: "8080"
+      - ./nginx/sites-local:/etc/nginx/sites:ro
+      - ./nginx/certs:/etc/nginx/certs:ro
+    ports:
+      - "${HTTPS_PORT:-8443}:8443"
+      - "${HTTP_PORT:-8080}:8080"
     depends_on:
       app:
         condition: service_healthy
-    networks: [edge, frontend]
+    networks: [frontend]
     deploy:
       resources:
         limits: { cpus: "1.0", memory: 128M }
@@ -66,8 +61,8 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD:?esegui scripts/init.sh}
       REDIS_URL: redis://default:${REDIS_PASSWORD:?esegui scripts/init.sh}@redis:6379/0
       TRUST_PROXY: "1"
-      # URL pubblico della lobby (controllo Origin anti-CSRF); di default https://LOBBY_DOMAIN
-      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-https://${LOBBY_DOMAIN:-lobby.example.com}}
+      # Indirizzi da cui si apre la lobby (controllo Origin anti-CSRF), separati da virgola
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-https://${LOBBY_HOST:-localhost}:${HTTPS_PORT:-8443},https://localhost:${HTTPS_PORT:-8443}}
     expose: ["3000"]
     depends_on:
       db:
@@ -150,10 +145,6 @@ services:
         limits: { cpus: "0.5", memory: 256M }
 
 networks:
-  # rete condivisa con Traefik (creata dal tuo stack Traefik)
-  edge:
-    name: ${TRAEFIK_NETWORK:-traefik}
-    external: true
   frontend: {}
   backend:
     internal: true   # DB e Redis non raggiungibili dall'esterno
