@@ -47,7 +47,11 @@ export async function initSecurityPanel(me, { forced = false, onActivated } = {}
   const body = $('security-body');
   const toggle = $('security-toggle');
   panel.hidden = !forced;
-  toggle.addEventListener('click', () => { panel.hidden = !panel.hidden; if (!panel.hidden) render(); });
+  toggle.addEventListener('click', () => {
+    if (forced) return;   // 2FA obbligatoria da attivare: il pannello resta aperto
+    panel.hidden = !panel.hidden;
+    if (!panel.hidden) render();
+  });
 
   async function render() {
     const st = await api('/api/2fa/status');
