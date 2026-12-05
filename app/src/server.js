@@ -10,7 +10,10 @@ import { migrate, pool } from './db.js';
 import { redis, connectRedis } from './redis.js';
 import { GAMES, GAME_IDS, canPlay, canLaunch, isPlayable, publicGame, externalLaunch } from './games.js';
 import { issuePass, userIdFromPass, passDomain } from './gamepass.js';
-import { getUserCached } from './stats.js';
+import { getUserCached, metricsSnapshot } from './stats.js';
+import {
+  httpMetrics, startMetricsServer, setGaugeSource, countAuthCheck, countLaunch, countAuthEvent,
+} from './metrics.js';
 import {
   securityHeaders, permissionsPolicy, noStore, globalLimiter, apiLimiter, loginLimiter,
   registerLimiter, scoreLimiter, adminLimiter, csrfProtection, issueCsrfToken, requireJson,
@@ -54,6 +57,8 @@ await retry('database', migrate);
 await initAuth();
 await warmUpCache();
 startServerMonitor();
+setGaugeSource(metricsSnapshot);
+const metricsServer = startMetricsServer({ port: config.metricsPort, token: config.metricsToken });
 
 const app = express();
 app.set('trust proxy', config.trustProxy);
@@ -71,6 +76,7 @@ app.get('/healthz', async (_req, res) => {
   }
 });
 
+app.use(httpMetrics);
 app.use(securityHeaders);
 app.use(permissionsPolicy);
 app.use(globalLimiter);
@@ -130,10 +136,15 @@ app.get('/auth-check/:gameId', async (req, res) => {
   }
   const redirect = req.query.redirect === '1';
   const origin = config.allowedOrigins[0];
-  if (!user) return redirect ? res.redirect(302, `${origin}/?login=1`) : res.sendStatus(401);
+  if (!user) {
+    countAuthCheck(game.id, 'anonymous');
+    return redirect ? res.redirect(302, `${origin}/?login=1`) : res.sendStatus(401);
+  }
   if (!canLaunch(user, game) || twofa.mustSetup(user)) {
+    countAuthCheck(game.id, 'denied');
     return redirect ? res.redirect(302, `${origin}/lobby?locked=${encodeURIComponent(game.id)}`) : res.sendStatus(403);
   }
+  countAuthCheck(game.id, 'allowed');
   return res.sendStatus(204);
 });
 
@@ -150,6 +161,7 @@ app.get('/launch/:gameId', requireAuthPage, async (req, res) => {
     }
     await issuePass(req, res, game.id);
   }
+  countLaunch(game.id);
   res.setHeader('Cache-Control', 'no-store');
   return res.redirect(303, launch.url);
 });
@@ -303,6 +315,7 @@ api.post('/admin/servers/:game/:action', requireAuthApi, requireAdmin, adminLimi
   const action = z.enum(['start', 'stop']).safeParse(req.params.action);
   if (!game.success || !action.success) return res.status(400).json({ error: 'Richiesta non valida.' });
   const result = await serverAction(game.data, action.data);
+  countAuthEvent(`srv_${action.data}:${game.data}`);
   await q('INSERT INTO auth_events (user_id, event, ip) VALUES ($1, $2, $3)', [
     req.user.id, `srv_${action.data}:${game.data}`.slice(0, 32), req.ip || null,
   ]);
@@ -337,6 +350,7 @@ server.keepAliveTimeout = 20_000;
 
 const shutdown = () => {
   console.log('[arcade] arresto...');
+  metricsServer?.close();
   server.close(async () => {
     await Promise.allSettled([redis.quit(), pool.end()]);
     process.exit(0);

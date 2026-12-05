@@ -1,0 +1,82 @@
+# Lobby nel monitoring dell'EDGE STACK (repo babylonrocker-76/edge-stack, ./scripts/install.sh --monitoring on).
+# Attivazione:    ./scripts/install.sh --with-monitoring      (aggiunge questo file a COMPOSE_FILE in .env)
+# Disattivazione: ./scripts/install.sh --without-monitoring
+#
+# Cosa aggiunge (nessuna porta sull'host, niente passa da nginx o Traefik):
+#  - app: metriche Prometheus su :9464, servite da un server HTTP separato che risponde solo con il token
+#    METRICS_TOKEN (copiato da edge-stack/secrets/lobby_metrics_token da install.sh);
+#  - postgres-exporter: utente PostgreSQL "metrics" con il solo ruolo pg_monitor (statistiche, nessun dato);
+#  - redis-exporter: utente Redis "metrics" che puo' eseguire solo INFO, PING e pochi comandi di sola lettura;
+#  - tutti sulla rete interna "edge-metrics", condivisa solo con Prometheus.
+x-hardening: &hardening
+  restart: unless-stopped
+  read_only: true
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  app:
+    environment:
+      METRICS_PORT: "9464"
+      METRICS_TOKEN: ${METRICS_TOKEN:?esegui ./scripts/install.sh --with-monitoring}
+    networks:
+      metrics:
+        aliases: [games-lobby-app]
+
+  postgres-exporter:
+    <<: *hardening
+    image: prometheuscommunity/postgres-exporter:v0.21.1
+    user: "65534:65534"
+    command:
+      - --no-collector.wal
+      - --collector.database
+      - --collector.stat_database
+      - --log.level=warn
+    environment:
+      DATA_SOURCE_URI: db:5432/${POSTGRES_DB:-arcade}?sslmode=disable
+      DATA_SOURCE_USER: metrics
+      DATA_SOURCE_PASS: ${PG_METRICS_PASSWORD:?esegui scripts/init.sh}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      backend: {}
+      metrics:
+        aliases: [games-lobby-postgres-exporter]
+    deploy:
+      resources:
+        limits: { cpus: "0.25", memory: 64M }
+
+  redis-exporter:
+    <<: *hardening
+    image: oliver006/redis_exporter:v1.99.0
+    user: "59000:59000"
+    environment:
+      REDIS_ADDR: redis://redis:6379
+      REDIS_USER: metrics
+      REDIS_PASSWORD: ${REDIS_METRICS_PASSWORD:?esegui scripts/init.sh}
+      REDIS_EXPORTER_LOG_FORMAT: txt
+      REDIS_EXPORTER_CONFIG_COMMAND: "-"          # CONFIG e' disattivato in Redis: non provarci
+      REDIS_EXPORTER_EXCLUDE_LATENCY_HISTOGRAM_METRICS: "true"
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      backend: {}
+      metrics:
+        aliases: [games-lobby-redis-exporter]
+    deploy:
+      resources:
+        limits: { cpus: "0.25", memory: 64M }
+
+networks:
+  metrics:
+    name: ${METRICS_NETWORK:-edge-metrics}
+    external: true

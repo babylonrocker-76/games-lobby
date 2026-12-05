@@ -25,6 +25,9 @@ export const config = {
   redisUrl: required('REDIS_URL'),
   orchUrl: process.env.ORCH_URL || '',
   orchToken: process.env.ORCH_TOKEN || '',
+  // metriche Prometheus (metrics.js): server separato, attivo solo con il token
+  metricsPort: Number(process.env.METRICS_PORT || 9464),
+  metricsToken: process.env.METRICS_TOKEN || '',
   sessionTtlSeconds: 2 * 60 * 60, // 2 ore, rinnovata a ogni richiesta (rolling)
   // Limiti di sicurezza
   maxConcurrentHashes: 4,   // argon2 e' CPU/memory-heavy: limitiamo i calcoli paralleli
