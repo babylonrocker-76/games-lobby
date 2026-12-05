@@ -12,7 +12,7 @@ import client from 'prom-client';
 import { GAMES, GAME_IDS } from './games.js';
 
 export const registry = new client.Registry();
-client.collectDefaultMetrics({ register: registry, eventLoopMonitoringPrecision: 20 });
+client.collectDefaultMetrics({ register: registry });
 
 const gameLabel = (id) => (Object.hasOwn(GAMES, id) ? id : 'altro');
 
