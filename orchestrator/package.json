@@ -1,0 +1,8 @@
+{
+  "name": "games-lobby-orchestrator",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Orchestratore interno dei server di gioco + guardia del socket Docker (nessuna dipendenza esterna)",
+  "engines": { "node": ">=22" }
+}

@@ -11,9 +11,11 @@ import { redis, connectRedis } from './redis.js';
 import { GAMES, GAME_IDS, canPlay, isPlayable, publicGame } from './games.js';
 import {
   securityHeaders, permissionsPolicy, noStore, globalLimiter, apiLimiter, loginLimiter,
-  registerLimiter, scoreLimiter, csrfProtection, issueCsrfToken, requireJson,
+  registerLimiter, scoreLimiter, adminLimiter, csrfProtection, issueCsrfToken, requireJson,
 } from './security.js';
 import { initAuth, register, login, logout, requireAuthApi, requireAuthPage, optionalUser } from './auth.js';
+import { listServers, serverAction } from './orchestrator.js';
+import { q } from './db.js';
 import {
   lobbyStats, leaderboard, startRun, finishRun, heartbeat, getPersonalBests, warmUpCache, startServerMonitor,
 } from './stats.js';
@@ -113,7 +115,10 @@ api.get('/stats/public', async (_req, res) => {
 
 api.get('/me', requireAuthApi, async (req, res) => {
   const bests = await getPersonalBests(req.user.id);
-  res.json({ user: { username: req.user.username, tier: req.user.tier, createdAt: req.user.createdAt }, bests });
+  res.json({
+    user: { username: req.user.username, tier: req.user.tier, isAdmin: req.user.isAdmin === true, createdAt: req.user.createdAt },
+    bests,
+  });
 });
 
 api.get('/lobby/stats', requireAuthApi, async (_req, res) => res.json(await lobbyStats()));
@@ -171,6 +176,28 @@ api.post('/games/:gameId/finish', requireAuthApi, scoreLimiter, async (req, res)
   return res.json(await finishRun(req.user, game.id, parsed.data.runId, parsed.data.score));
 });
 
+// ------------------------ amministrazione: sala macchine --------------------
+function requireAdmin(req, res, next) {
+  if (req.user?.isAdmin !== true) return res.status(403).json({ error: 'Riservato agli amministratori.' });
+  return next();
+}
+
+api.get('/admin/servers', requireAuthApi, requireAdmin, adminLimiter, async (_req, res) => {
+  res.json({ servers: await listServers() });
+});
+
+const serverGame = z.string().regex(/^[a-z0-9][a-z0-9-]{1,31}$/);
+api.post('/admin/servers/:game/:action', requireAuthApi, requireAdmin, adminLimiter, async (req, res) => {
+  const game = serverGame.safeParse(req.params.game);
+  const action = z.enum(['start', 'stop']).safeParse(req.params.action);
+  if (!game.success || !action.success) return res.status(400).json({ error: 'Richiesta non valida.' });
+  const result = await serverAction(game.data, action.data);
+  await q('INSERT INTO auth_events (user_id, event, ip) VALUES ($1, $2, $3)', [
+    req.user.id, `srv_${action.data}:${game.data}`.slice(0, 32), req.ip || null,
+  ]);
+  return res.json(result);
+});
+
 app.use('/api', api);
 
 // ------------------------------ 404 / errori --------------------------------
@@ -186,7 +213,7 @@ app.use((err, req, res, _next) => {
   if (status >= 500) console.error('[error]', req.method, req.path, err.message);
   if (err.type === 'entity.too.large') return res.status(413).json({ error: 'Richiesta troppo grande.' });
   if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'JSON non valido.' });
-  const message = status < 500 && err.expose !== false ? err.message : 'Errore interno.';
+  const message = (status < 500 && err.expose !== false) || err.expose === true ? err.message : 'Errore interno.';
   if (req.path.startsWith('/api/')) return res.status(status).json({ error: message });
   return res.status(status).send('Errore');
 });

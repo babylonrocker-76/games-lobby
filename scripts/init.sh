@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
 # Prepara la lobby per il server Docker in rete locale:
-#  - .env con segreti casuali (non sovrascrive un .env esistente)
+#  - .env con segreti casuali (non sovrascrive i valori esistenti, aggiunge solo quelli mancanti)
 #  - certificato TLS self-signed valido per localhost e per l'IP/nome del server
 #
 #   ./scripts/init.sh                 rileva da solo l'IP del server in rete locale
@@ -43,6 +43,23 @@ else
   echo "[skip] .env gia' presente"
   LOBBY_HOST=$(grep -E '^LOBBY_HOST=' .env | cut -d= -f2- || true)
   LOBBY_HOST="${LOBBY_HOST:-localhost}"
+fi
+
+# Aggiunge al .env le chiavi mancanti (utile anche aggiornando un'installazione esistente)
+ensure() {
+  if ! grep -qE "^$1=" .env; then
+    printf '%s=%s\n' "$1" "$2" >> .env
+    echo "[ok] aggiunto $1 a .env"
+  fi
+}
+ensure ORCH_TOKEN "$(rand 48)"     # lobby -> orchestratore
+ensure GUARD_TOKEN "$(rand 48)"    # orchestratore -> guardia del socket Docker
+# gruppo proprietario del socket Docker: la guardia gira non-root con questo gruppo aggiuntivo
+DOCKER_GID=$(stat -c %g /var/run/docker.sock 2>/dev/null || stat -f %g /var/run/docker.sock 2>/dev/null || echo "")
+if [ -n "$DOCKER_GID" ]; then
+  ensure DOCKER_GID "$DOCKER_GID"
+else
+  echo "[!] socket Docker non trovato: imposta a mano DOCKER_GID in .env (gruppo di /var/run/docker.sock)"
 fi
 
 mkdir -p nginx/certs

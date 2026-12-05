@@ -82,6 +82,12 @@ export const scoreLimiter = makeLimiter({
   keyGenerator: (req) => `u${req.session?.userId ?? ipKeyGenerator(req.ip)}`,
 });
 
+// Pannello amministrazione: per utente
+export const adminLimiter = makeLimiter({
+  prefix: 'admin', windowMs: 60_000, limit: 60,
+  keyGenerator: (req) => `u${req.session?.userId ?? ipKeyGenerator(req.ip)}`,
+});
+
 // ---------------------------------------------------------------------------
 // CSRF: token firmato (HMAC) legato alla sessione + doppio invio (cookie + header)
 // + verifica Origin / Sec-Fetch-Site. I cookie sono comunque SameSite=Strict.

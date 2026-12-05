@@ -23,6 +23,8 @@ export const config = {
   allowedOrigins: (process.env.PUBLIC_ORIGIN || 'https://localhost:8443')
     .split(',').map((o) => o.trim().toLowerCase().replace(/\/$/, '')).filter(Boolean),
   redisUrl: required('REDIS_URL'),
+  orchUrl: process.env.ORCH_URL || '',
+  orchToken: process.env.ORCH_TOKEN || '',
   sessionTtlSeconds: 2 * 60 * 60, // 2 ore, rinnovata a ogni richiesta (rolling)
   // Limiti di sicurezza
   maxConcurrentHashes: 4,   // argon2 e' CPU/memory-heavy: limitiamo i calcoli paralleli

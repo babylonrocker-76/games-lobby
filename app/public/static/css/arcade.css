@@ -221,3 +221,22 @@ button { font-family: inherit; cursor: pointer; }
 .play-btn { font-size: .8rem; }
 .btn-neon { font-size: .75rem; }
 .stat .v { font-size: 1.1rem; }
+
+/* ---------- sala macchine (admin) ---------- */
+.admin-panel { margin: 0 0 2rem; padding: 1.2rem 1.4rem; border-radius: 12px; border: 2px dashed var(--orange); background: rgba(255,123,0,.06); box-shadow: 0 0 18px rgba(255,123,0,.2); }
+.admin-head h2 { margin: 0 0 .3rem; font-family: var(--display); font-weight: 900; font-size: 1.1rem; letter-spacing: .2em; color: var(--orange); text-shadow: 0 0 10px var(--orange); }
+.admin-head p { margin: 0 0 1rem; font-size: .65rem; color: var(--muted); font-weight: 400; }
+.servers { display: grid; gap: .7rem; }
+.srv { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: .9rem; padding: .7rem .9rem; border-radius: 8px; background: rgba(0,0,0,.35); border: 1px solid #3a0f7a; }
+.srv.on { border-color: rgba(57,255,20,.5); }
+.srv-info { display: grid; gap: .25rem; min-width: 0; }
+.srv-info b { font-family: var(--display); font-size: .8rem; letter-spacing: .1em; }
+.srv-info span { font-size: .6rem; color: var(--muted); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.srv-state { font-family: var(--pixel); font-weight: 400; font-size: .55rem; color: var(--muted); }
+.srv.on .srv-state { color: var(--green); text-shadow: 0 0 6px var(--green); }
+.srv-btn { font-family: var(--pixel); font-weight: 400; font-size: .55rem; letter-spacing: .1em; padding: .6rem .9rem; border-radius: 6px; border: 0; color: var(--bg); }
+.srv-btn.start { background: var(--green); box-shadow: 0 0 10px rgba(57,255,20,.6); }
+.srv-btn.stop { background: var(--red); box-shadow: 0 0 10px rgba(255,51,85,.6); color: #fff; }
+.srv-btn:disabled { filter: grayscale(.7); cursor: wait; }
+.srv-empty { font-size: .65rem; color: var(--muted); margin: 0; }
+@media (max-width: 600px) { .srv { grid-template-columns: auto 1fr; } }

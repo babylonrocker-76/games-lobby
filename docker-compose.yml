@@ -61,6 +61,8 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD:?esegui scripts/init.sh}
       REDIS_URL: redis://default:${REDIS_PASSWORD:?esegui scripts/init.sh}@redis:6379/0
       TRUST_PROXY: "1"
+      ORCH_URL: http://orchestrator:7000
+      ORCH_TOKEN: ${ORCH_TOKEN:?esegui scripts/init.sh}
       # Indirizzi da cui si apre la lobby (controllo Origin anti-CSRF), separati da virgola
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-https://${LOBBY_HOST:-localhost}:${HTTPS_PORT:-8443},https://localhost:${HTTPS_PORT:-8443}}
     expose: ["3000"]
@@ -69,7 +71,7 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    networks: [frontend, backend]
+    networks: [frontend, backend, control]
     healthcheck:
       test: ["CMD", "node", "src/healthcheck.js"]
       interval: 10s
@@ -144,10 +146,92 @@ services:
       resources:
         limits: { cpus: "0.5", memory: 256M }
 
+  # ---------------------------------------------------------------------------
+  # Orchestratore dei server di gioco (interno, non esposto).
+  # La lobby lo chiama con ORCH_TOKEN per accendere/spegnere i giochi on-demand.
+  orchestrator:
+    <<: *hardening
+    build: ./orchestrator
+    image: games-lobby-orchestrator:latest
+    read_only: true
+    environment:
+      PORT: "7000"
+      ORCH_TOKEN: ${ORCH_TOKEN:?esegui scripts/init.sh}
+      GUARD_TOKEN: ${GUARD_TOKEN:?esegui scripts/init.sh}
+      GUARD_URL: http://docker-guard:7100
+      # whitelist dei giochi gestibili (id dell'etichetta games-lobby.game)
+      ALLOWED_GAMES: ${ALLOWED_GAMES:-demo-server,dominio-profondo,shogun}
+    depends_on:
+      docker-guard:
+        condition: service_healthy
+    networks: [control, dockerapi]
+    healthcheck:
+      test: ["CMD", "node", "src/healthcheck.js"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources:
+        limits: { cpus: "0.25", memory: 96M }
+
+  # Guardia del socket Docker: l'unico container che vede /var/run/docker.sock.
+  # Consente solo elenco/avvio/arresto dei container con etichetta games-lobby.managed=true.
+  docker-guard:
+    <<: *hardening
+    image: games-lobby-orchestrator:latest
+    build: ./orchestrator
+    command: ["node", "src/guard.js"]
+    read_only: true
+    user: "1000:1000"
+    group_add:
+      - "${DOCKER_GID:?esegui scripts/init.sh}"   # gruppo proprietario del socket Docker sull'host
+    environment:
+      PORT: "7100"
+      GUARD_TOKEN: ${GUARD_TOKEN:?esegui scripts/init.sh}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [dockerapi]
+    healthcheck:
+      test: ["CMD", "node", "src/healthcheck.js"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources:
+        limits: { cpus: "0.25", memory: 96M }
+
+  # Server di gioco DI ESEMPIO gestito dall'orchestratore: mostra il meccanismo.
+  # Qualsiasi container con queste etichette (e il gioco in ALLOWED_GAMES) diventa gestibile dalla lobby.
+  # E' nel profilo "games": `docker compose up` non lo accende mai. Si crea (spento) una volta con
+  #   docker compose --profile games create demo-server
+  # e da li' in poi lo accende/spegne solo la lobby (pannello Sala macchine).
+  demo-server:
+    <<: *hardening
+    profiles: ["games"]
+    image: nginxinc/nginx-unprivileged:1.27-alpine
+    restart: "no"          # lo accende/spegne la lobby, non Docker
+    read_only: true
+    tmpfs:
+      - /tmp:size=8m,uid=101,gid=101
+    labels:
+      games-lobby.managed: "true"
+      games-lobby.game: demo-server
+      games-lobby.title: SERVER DI ESEMPIO
+    networks: [games]
+    deploy:
+      resources:
+        limits: { cpus: "0.25", memory: 64M }
+
 networks:
   frontend: {}
   backend:
     internal: true   # DB e Redis non raggiungibili dall'esterno
+  control:
+    internal: true   # lobby <-> orchestratore
+  dockerapi:
+    internal: true   # orchestratore <-> guardia del socket Docker
+  games:
+    internal: true   # server di gioco gestiti
 
 volumes:
   db-data: {}

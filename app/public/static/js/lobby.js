@@ -148,6 +148,56 @@ function animatePreviews(ts) {
   requestAnimationFrame(animatePreviews);
 }
 
+// ----------------------- sala macchine (solo admin) -------------------------
+const STATE_LABEL = { running: 'ACCESO', exited: 'SPENTO', created: 'SPENTO', restarting: 'RIAVVIO', paused: 'IN PAUSA', dead: 'GUASTO' };
+let serversBusy = false;
+
+function renderServers(servers) {
+  const box = $('servers');
+  box.replaceChildren();
+  if (!servers.length) {
+    box.append(el('p', { class: 'srv-empty', text: 'Nessun server di gioco gestito: aggiungi le etichette games-lobby.* ai container (vedi README).' }));
+    return;
+  }
+  for (const srv of servers) {
+    const on = srv.state === 'running';
+    const btn = el('button', { class: `srv-btn ${on ? 'stop' : 'start'}`, type: 'button', text: on ? '\u23FB SPEGNI' : '\u25B6 ACCENDI' });
+    btn.addEventListener('click', () => serverCommand(srv.game, on ? 'stop' : 'start', btn));
+    box.append(el('div', { class: `srv ${on ? 'on' : 'off'}` },
+      el('span', { class: `led ${on ? '' : 'FULL'}` }),
+      el('div', { class: 'srv-info' },
+        el('b', { text: srv.title }),
+        el('span', { text: `${srv.container} \u00B7 ${srv.status}` })),
+      el('span', { class: 'srv-state', text: STATE_LABEL[srv.state] || srv.state.toUpperCase() }),
+      btn));
+  }
+}
+
+async function refreshServers() {
+  if (serversBusy) return;
+  try {
+    const { servers } = await api('/api/admin/servers');
+    renderServers(servers);
+  } catch (e) {
+    $('servers').replaceChildren(el('p', { class: 'srv-empty', text: e.message }));
+  }
+}
+
+async function serverCommand(game, action, btn) {
+  serversBusy = true;
+  btn.disabled = true;
+  btn.textContent = action === 'start' ? 'ACCENSIONE...' : 'SPEGNIMENTO...';
+  try {
+    await api(`/api/admin/servers/${encodeURIComponent(game)}/${action}`, { method: 'POST' });
+    toast(action === 'start' ? 'Server acceso.' : 'Server spento.');
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    serversBusy = false;
+    refreshServers();
+  }
+}
+
 $('logout').addEventListener('click', async () => {
   try { const r = await api('/api/auth/logout', { method: 'POST' }); window.location.assign(r.redirect || '/'); } catch { window.location.assign('/'); }
 });
@@ -167,6 +217,12 @@ async function main() {
   await Promise.all([refreshStats(), refreshBoards()]);
   setInterval(refreshStats, 10_000);
   setInterval(refreshBoards, 30_000);
+
+  if (me.user.isAdmin) {
+    $('admin-panel').hidden = false;
+    refreshServers();
+    setInterval(refreshServers, 10_000);
+  }
 
   const locked = new URLSearchParams(window.location.search).get('locked');
   if (locked) toast('Questo cabinato e\' riservato ai giocatori PREMIUM.');

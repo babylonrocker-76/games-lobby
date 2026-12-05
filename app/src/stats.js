@@ -28,9 +28,11 @@ export async function getUserCached(userId) {
   const key = K.userCache(userId);
   const cached = await redis.get(key);
   if (cached) return JSON.parse(cached);
-  const { rows } = await q('SELECT id, username, tier, created_at FROM users WHERE id = $1', [userId]);
+  const { rows } = await q('SELECT id, username, tier, is_admin, created_at FROM users WHERE id = $1', [userId]);
   if (!rows[0]) return null;
-  const u = { id: Number(rows[0].id), username: rows[0].username, tier: rows[0].tier, createdAt: rows[0].created_at };
+  const u = {
+    id: Number(rows[0].id), username: rows[0].username, tier: rows[0].tier, isAdmin: rows[0].is_admin === true, createdAt: rows[0].created_at,
+  };
   await redis.set(key, JSON.stringify(u), { EX: 60 });
   return u;
 }

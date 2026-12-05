@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS users (
   CONSTRAINT username_format CHECK (username ~ '^[A-Za-z0-9_]{3,20}$')
 );
 CREATE UNIQUE INDEX IF NOT EXISTS users_username_lower_idx ON users (lower(username));
+ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin BOOLEAN NOT NULL DEFAULT false;
 
 CREATE TABLE IF NOT EXISTS scores (
   id           BIGSERIAL PRIMARY KEY,

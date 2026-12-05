@@ -28,6 +28,7 @@ Requisiti: Docker con Docker Compose v2 e `openssl` sul server.
 ```bash
 ./scripts/init.sh                  # .env con segreti casuali + certificato self-signed
 docker compose up -d --build
+docker compose --profile games create   # crea (spenti) i server di gioco gestiti dalla lobby
 ```
 
 Lo script rileva da solo l'IP del server in rete locale. Se preferisci un indirizzo o un nome preciso, passalo come argomento: `./scripts/init.sh 192.168.1.50` oppure `./scripts/init.sh arcade.lan`. Il certificato vale per quell'indirizzo, per `localhost` e per `127.0.0.1`.
@@ -38,6 +39,41 @@ Note:
 - Il controllo anti-CSRF accetta solo le pagine aperte da `https://LOBBY_HOST:8443` e `https://localhost:8443`. Se apri la lobby con un altro indirizzo (per esempio un secondo nome host), aggiungilo in `PUBLIC_ORIGIN` nel file `.env`, con i valori separati da virgola.
 - Se cambi `LOBBY_HOST`, cancella `nginx/certs/` e rilancia `./scripts/init.sh` per rigenerare il certificato.
 - Se cambi `HTTPS_PORT`, aggiorna anche il reindirizzamento in `nginx/sites-local/local.conf`.
+
+## Server dei giochi on-demand (orchestratore)
+
+La lobby può accendere e spegnere i server dei giochi solo quando servono, dal pannello **SALA MACCHINE** che vedono solo gli amministratori.
+
+```
+lobby (app) ──token──► orchestrator ──token──► docker-guard ──► /var/run/docker.sock
+   rete "control"          rete "dockerapi"          (unico con il socket)
+```
+
+- **orchestrator**: servizio interno, non esposto. Accetta solo richieste con `ORCH_TOKEN`, gestisce solo i giochi elencati in `ALLOWED_GAMES` e impone una pausa di 5 secondi tra due comandi sullo stesso gioco.
+- **docker-guard**: l'unico container con il socket Docker. Gira come utente non-root (con il gruppo del socket), richiede `GUARD_TOKEN` e consente **solo** elenco, avvio e arresto dei container con l'etichetta `games-lobby.managed=true`. Tutto il resto dell'API Docker viene rifiutato: create, exec, delete, kill, inspect, archive, images. Abbiamo scelto una guardia scritta apposta invece di `docker-socket-proxy`, perché quest'ultimo, per consentire start e stop, deve aprire anche exec e delete.
+- Ogni accensione o spegnimento viene registrato nella tabella `auth_events`.
+
+**Diventare amministratore**
+
+```bash
+docker compose exec app node src/cli/set-admin.js <username> on
+```
+
+**Server di esempio.** Il servizio `demo-server` (profilo `games`) mostra il meccanismo: `docker compose up` non lo accende mai, lo accendi e lo spegni dal pannello.
+
+**Aggiungere un gioco vero** (per esempio Dominio Profondo o Shogun, quando decideremo come integrarli):
+
+1. Aggiungi il suo servizio al compose nel profilo `games`, con `restart: "no"` e queste etichette:
+   ```yaml
+   labels:
+     games-lobby.managed: "true"
+     games-lobby.game: shogun          # deve essere in ALLOWED_GAMES
+     games-lobby.title: SHOGUN
+   ```
+2. Controlla che l'id sia in `ALLOWED_GAMES` (di default `demo-server,dominio-profondo,shogun`).
+3. `docker compose --profile games create <servizio>`: il server compare nella Sala macchine.
+
+**Rischio residuo.** Il socket Docker equivale a un accesso root all'host. Qui lo vede solo la guardia, che ha un'allowlist di tre operazioni, un token, nessuna porta esposta e una rete interna raggiungibile solo dall'orchestratore.
 
 ## Opzionale: dietro Traefik
 
@@ -77,6 +113,7 @@ docker compose exec app node src/cli/set-tier.js <username> guest
 ```
 docker-compose.yml        stack: proxy, app, db, redis (HTTPS self-signed, rete locale)
 docker-compose.traefik.yml override opzionale per stare dietro Traefik
+orchestrator/              orchestratore interno + guardia del socket Docker
 nginx/nginx.conf          impostazioni globali, rate limiting, hardening
 nginx/lobby-locations.conf regole comuni di proxy verso l'app
 nginx/sites-local/        server block HTTPS self-signed (predefinito)
@@ -91,6 +128,8 @@ app/
   src/db.js               pool PostgreSQL e schema
   src/games.js            catalogo dei giochi
   src/cli/set-tier.js     promozione guest/premium
+  src/cli/set-admin.js    ruolo amministratore (Sala macchine)
+  src/orchestrator.js     client dell'orchestratore
   public/                 home, lobby, pagina di gioco, CSS e JS
     static/js/music.js    motore musicale lo-fi (Web Audio)
     static/js/games/      i 3 giochi demo originali
