@@ -112,7 +112,6 @@ che fa da unico ingresso per tutte le applicazioni del dominio.
 # 1. una volta: installa l'edge stack (vedi il suo README)
 # 2. poi, da qui:
 ./scripts/install.sh --domain lobby.babylonrocker.eu                 # lobby su https://lobby.babylonrocker.eu
-./scripts/install.sh --domain lobby.babylonrocker.eu --with-shogun   # + Shogun su https://lobby.babylonrocker.eu:8444
 ./scripts/install.sh --no-traefik                                    # torna alla modalita' LAN (:8443)
 ```
 
@@ -123,7 +122,7 @@ In questa modalità (`docker-compose.traefik.yml`, scelto in `.env` con `COMPOSE
   mantiene i suoi limiti per IP e accetta `X-Forwarded-For` solo dalle reti private Docker, quindi lavora sull'IP vero del giocatore;
 - il **Portainer della lobby viene spento** (resta definito, i dati restano nel volume): si usa quello dell'edge stack,
   raggiungibile solo dalla LAN. `--no-traefik` lo riaccende;
-- Shogun (`--with-shogun`) passa dall'ingresso HTTPS 8444 di Traefik (`docker-compose.traefik-shogun.yml`) con lo stesso controllo di login.
+- Shogun per ora resta scollegato in questa modalità: avrà il suo sottodominio (`shogun.babylonrocker.eu`) in un passo successivo.
 
 Se in `.env` avevi impostato a mano `PUBLIC_ORIGIN`, toglilo: dietro Traefik vale `https://<LOBBY_DOMAIN>`.
 
@@ -209,13 +208,11 @@ Variabili opzionali in `.env`: `SHOGUN_PROXY_PORT` (default 8444), `SHOGUN_UPSTR
 ```
 docker-compose.yml        stack: proxy, app, db, redis (HTTPS self-signed, rete locale)
 docker-compose.traefik.yml override per stare dietro l'edge stack (Traefik)
-docker-compose.traefik-shogun.yml  Shogun dietro l'edge stack (porta 8444 di Traefik)
 orchestrator/              orchestratore interno + guardia del socket Docker
 nginx/nginx.conf          impostazioni globali, rate limiting, hardening
 nginx/lobby-locations.conf regole comuni di proxy verso l'app
 nginx/sites-local/        server block HTTPS self-signed (predefinito)
 nginx/sites/              server block dietro Traefik
-nginx/extra-shogun-traefik/  Shogun dietro Traefik (HTTP interno, IP reale da Traefik)
 scripts/init.sh           generazione dei segreti e del certificato
 app/
   Dockerfile              build multi-stage, immagine non-root

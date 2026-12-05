@@ -14,7 +14,7 @@
 #   --yes            non chiedere conferma per --reset
 #   --admin USER     rende USER amministratore (l'utente deve essersi gia' registrato)
 #   --premium USER   rende USER premium (l'utente deve essersi gia' registrato)
-#   --with-shogun    TEST: Shogun gia' attivo sull'host (porta 3000) giocabile dalla lobby su :8444
+#   --with-shogun    TEST: Shogun gia' attivo sull'host (porta 3000) giocabile dalla lobby su :8444 (solo modalita' LAN)
 #   --without-shogun disattiva il collegamento a Shogun
 #   --domain NOME    pubblica la lobby su Internet dietro l'edge stack (Traefik), es. lobby.babylonrocker.eu
 #                    (l'edge stack deve essere gia' installato: repo babylonrocker-76/edge-stack)
@@ -117,7 +117,9 @@ fi
 FILES="docker-compose.yml"
 if [ "$TRAEFIK_ON" = on ]; then
   FILES="$FILES:docker-compose.traefik.yml"
-  if [ "$SHOGUN_ON" = on ]; then FILES="$FILES:docker-compose.traefik-shogun.yml"; fi
+  if [ "$SHOGUN_ON" = on ]; then
+    echo "   [!] Shogun dietro Traefik non e' ancora attivo (avra' il suo sottodominio): per ora resta scollegato"
+  fi
 elif [ "$SHOGUN_ON" = on ]; then
   FILES="$FILES:docker-compose.shogun.yml"
 fi
@@ -169,9 +171,6 @@ if [ "$TRAEFIK_ON" = on ]; then
   LD=$(grep -E '^LOBBY_DOMAIN=' .env | cut -d= -f2-)
   echo "  Lobby:      https://${LD}   (dietro l'edge stack: certificato e protezioni di Traefik)"
   echo "  Portainer:  quello dell'edge stack (https://portainer.<dominio>)"
-  if [ "$SHOGUN_ON" = on ]; then
-    echo "  Shogun:     https://${LD}:8444   (dalla lobby: pulsante GIOCA nella scheda di Shogun)"
-  fi
 else
   echo "  Lobby:      https://${LH:-localhost}:${HP:-8443}"
   echo "  Portainer:  https://${LH:-localhost}:${PP:-9443}   utente: admin"
