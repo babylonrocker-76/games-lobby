@@ -40,12 +40,53 @@ export const GAMES = Object.freeze({
     maxPointsPerSecond: 50,
     basePoints: 0,
   }),
+  // --- giochi dell'autore in arrivo: per ora solo la scheda informativa ---
+  'dominio-profondo': Object.freeze({
+    id: 'dominio-profondo',
+    title: 'DOMINIO PROFONDO',
+    tagline: "Oltre l'ultima stella c'e' ancora spazio per sognare",
+    description: "Strategia spaziale a turni nell'anno 2187. Scegli tra SpaceX, NASA, Agenzia Spaziale Russa e Agenzia Spaziale Cinese, esplora una galassia a esagoni sempre diversa, fonda colonie, ricerca nuove tecnologie e combatti con flotte, invasioni di terra e armi segrete.",
+    controls: 'MOUSE · partite online con codice di 5 lettere o contro l\'IA',
+    features: ['1-4 GIOCATORI', '4 FAZIONI', '26 NAVI', '32 EDIFICI', '19 RICERCHE', '56 CARTE', 'IA 3 LIVELLI', 'DIPLOMAZIA', 'TUTORIAL'],
+    genre: 'STRATEGIA 4X A TURNI',
+    image: '/static/img/games/dominio-profondo.jpg',
+    status: 'coming-soon',
+    tier: 'guest',
+    color: '#b388ff',
+    server: 'DEEP-01 / EU-SOUTH',
+    capacity: 32,
+    maxPointsPerSecond: 0,
+    basePoints: 0,
+  }),
+  shogun: Object.freeze({
+    id: 'shogun',
+    title: 'SHOGUN',
+    tagline: "L'ascesa dei Daimyo",
+    description: "Gioco da tavolo digitale nel Giappone del periodo Sengoku. Guida il tuo clan su una mappa realistica a esagoni, raccogli koku e materiali, costruisci castelli, arruola eroi e truppe e conquista Kyoto per diventare Shogun.",
+    controls: 'MOUSE · rotella zoom, trascina per spostarti',
+    features: ['1-4 GIOCATORI', '6 CLAN', '49 CARTE', '~235 PROVINCE', 'MERCATO', 'IA 3 LIVELLI', 'PARTITA GUIDATA', 'SALVATAGGI'],
+    genre: 'STRATEGIA DA TAVOLO',
+    image: '/static/img/games/shogun.jpg',
+    status: 'coming-soon',
+    tier: 'guest',
+    color: '#ff3355',
+    server: 'DOJO-01 / EU-SOUTH',
+    capacity: 32,
+    maxPointsPerSecond: 0,
+    basePoints: 0,
+  }),
 });
 
 export const GAME_IDS = Object.keys(GAMES);
+// giochi gia' giocabili nella lobby (con punteggi e classifiche)
+export const PLAYABLE_IDS = GAME_IDS.filter((id) => GAMES[id].status !== 'coming-soon');
+
+export function isPlayable(game) {
+  return game.status !== 'coming-soon';
+}
 
 export function canPlay(user, game) {
-  return game.tier === 'guest' || user.tier === 'premium';
+  return isPlayable(game) && (game.tier === 'guest' || user.tier === 'premium');
 }
 
 // Vista pubblica del catalogo (niente parametri anti-cheat)

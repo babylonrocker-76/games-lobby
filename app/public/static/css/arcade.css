@@ -249,6 +249,7 @@ button { font-family: inherit; cursor: pointer; }
 .badge b { color: var(--text); }
 .led { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: .35rem; background: var(--green); box-shadow: 0 0 8px var(--green); animation: pulse 1.6s infinite; }
 .led.BUSY { background: var(--yellow); box-shadow: 0 0 8px var(--yellow); }
+.led.SOON { background: var(--orange); box-shadow: 0 0 8px var(--orange); }
 .led.FULL, .led.OFFLINE { background: var(--red); box-shadow: 0 0 8px var(--red); }
 @keyframes pulse { 50% { opacity: .35; } }
 .play-btn {
@@ -270,6 +271,16 @@ button { font-family: inherit; cursor: pointer; }
 .board .pb { margin-top: .9rem; font-size: .62rem; color: var(--muted); }
 .board .pb b { color: var(--cyan); }
 
+/* schede dei giochi in arrivo */
+.game-art img { width: 100%; height: 100%; display: block; object-fit: cover; filter: saturate(1.1) contrast(1.05); }
+.game-section.soon .game-art::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(to bottom, rgba(0,0,0,0) 0 2px, rgba(0,0,0,.25) 3px); pointer-events: none; }
+.soon-ribbon {
+  position: absolute; z-index: 2; top: 1.1rem; right: -2.6rem; transform: rotate(35deg);
+  padding: .35rem 3rem; font-size: .6rem; letter-spacing: .2em;
+  color: var(--bg); background: linear-gradient(90deg, var(--yellow), var(--orange)); box-shadow: 0 0 12px var(--orange);
+}
+.badge.feature { color: var(--c); border-color: color-mix(in srgb, var(--c) 60%, transparent); }
+.soon-text { color: var(--orange) !important; animation: pulse 1.6s infinite; }
 .lock-overlay { position: absolute; top: .8rem; right: .8rem; font-size: .6rem; padding: .35rem .6rem; border-radius: 3px; color: var(--bg); background: linear-gradient(90deg, var(--yellow), var(--orange)); }
 
 .toast { position: fixed; bottom: 1.2rem; left: 50%; transform: translateX(-50%); z-index: 90; background: #12032c; border: 2px solid var(--yellow); color: var(--yellow); padding: .8rem 1.2rem; border-radius: 6px; font-size: .7rem; box-shadow: 0 0 16px rgba(255,225,0,.5); max-width: 92vw; text-align: center; }

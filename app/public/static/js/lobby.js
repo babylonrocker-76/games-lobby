@@ -28,7 +28,10 @@ function renderBoard(ol, rows) {
   }
 }
 
+const isSoon = (game) => game.status === 'coming-soon';
+
 function buildSection(game) {
+  if (isSoon(game)) return buildSoonSection(game);
   const locked = game.tier === 'premium' && me.user.tier !== 'premium';
   const section = el('section', { class: 'game-section', id: `game-${game.id}`, 'aria-labelledby': `title-${game.id}` });
   section.style.setProperty('--c', game.color);
@@ -64,9 +67,49 @@ function buildSection(game) {
   sections.set(game.id, { badges, ol, pb });
 }
 
+// Scheda di un gioco in arrivo: solo informazioni, non ancora giocabile dalla lobby
+function buildSoonSection(game) {
+  const section = el('section', { class: 'game-section soon', id: `game-${game.id}`, 'aria-labelledby': `title-${game.id}` });
+  section.style.setProperty('--c', game.color);
+
+  const art = el('div', { class: 'game-art' },
+    el('img', { src: game.image, alt: `Schermata di ${game.title}`, loading: 'lazy', decoding: 'async' }),
+    el('span', { class: 'soon-ribbon', text: 'COMING SOON' }));
+
+  const features = el('div', { class: 'badges' });
+  for (const f of game.features || []) features.append(el('span', { class: 'badge feature', text: f }));
+
+  const info = el('div', { class: 'game-info' },
+    el('h3', { id: `title-${game.id}`, text: game.title }),
+    el('p', { class: 'tagline', text: game.tagline }),
+    el('p', { class: 'desc', text: game.description }),
+    el('p', { class: 'controls', text: `COMANDI: ${game.controls}` }),
+    features,
+    el('button', { class: 'play-btn locked', type: 'button', disabled: 'disabled', text: '\u23F3 PROSSIMAMENTE' }),
+  );
+
+  const badges = el('div', { class: 'badges' });
+  const board = el('div', { class: 'board' },
+    el('h4', { text: 'SCHEDA' }),
+    el('ol', {},
+      el('li', {}, el('span', { class: 'n', text: 'GENERE' }), el('span', { class: 's', text: game.genre || '-' })),
+      el('li', {}, el('span', { class: 'n', text: 'ACCESSO' }), el('span', { class: 's', text: game.tier === 'premium' ? 'PREMIUM' : 'TUTTI' })),
+      el('li', {}, el('span', { class: 'n', text: 'STATO' }), el('span', { class: 's soon-text', text: 'IN ARRIVO' }))),
+    el('p', { class: 'pb', text: 'Il cabinato e\' in preparazione: presto potrai giocarci direttamente dalla lobby.' }),
+    badges);
+
+  section.append(art, info, board);
+  $('games').append(section);
+  sections.set(game.id, { badges, soon: true });
+}
+
 function updateSection(game, stats) {
   const s = sections.get(game.id);
   if (!s) return;
+  if (s.soon) {
+    s.badges.replaceChildren(serverBadge(stats.games[game.id].server));
+    return;
+  }
   const g = stats.games[game.id];
   s.badges.replaceChildren(
     serverBadge(g.server),
@@ -91,7 +134,7 @@ async function refreshStats() {
 }
 
 async function refreshBoards() {
-  await Promise.all(games.map(async (g) => {
+  await Promise.all(games.filter((g) => !isSoon(g)).map(async (g) => {
     try {
       const { leaderboard } = await api(`/api/games/${encodeURIComponent(g.id)}/leaderboard`);
       renderBoard(sections.get(g.id).ol, leaderboard);

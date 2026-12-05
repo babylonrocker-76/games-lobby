@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { config } from './config.js';
 import { migrate, pool } from './db.js';
 import { redis, connectRedis } from './redis.js';
-import { GAMES, GAME_IDS, canPlay, publicGame } from './games.js';
+import { GAMES, GAME_IDS, canPlay, isPlayable, publicGame } from './games.js';
 import {
   securityHeaders, permissionsPolicy, noStore, globalLimiter, apiLimiter, loginLimiter,
   registerLimiter, scoreLimiter, csrfProtection, issueCsrfToken, requireJson,
@@ -83,7 +83,7 @@ app.get('/', sendPage('index.html'));
 app.get('/lobby', requireAuthPage, sendPage('lobby.html'));
 app.get('/play/:gameId', requireAuthPage, (req, res, next) => {
   const game = Object.hasOwn(GAMES, req.params.gameId) ? GAMES[req.params.gameId] : null;
-  if (!game) return res.redirect(303, '/lobby');
+  if (!game || !isPlayable(game)) return res.redirect(303, '/lobby');
   if (!canPlay(req.user, game)) return res.redirect(303, '/lobby?locked=' + encodeURIComponent(game.id));
   return sendPage('play.html')(req, res, next);
 });
@@ -132,6 +132,10 @@ function resolveGame(req, res) {
     return null;
   }
   const game = GAMES[parsed.data];
+  if (!isPlayable(game)) {
+    res.status(409).json({ error: 'Gioco in arrivo: non ancora disponibile.' });
+    return null;
+  }
   if (req.user && !canPlay(req.user, game)) {
     res.status(403).json({ error: 'Gioco riservato agli utenti PREMIUM.' });
     return null;
