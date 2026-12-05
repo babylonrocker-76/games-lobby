@@ -1,0 +1,113 @@
+import { api, el, fmt, toast, initCsrf } from './common.js';
+import { bindMusicToggle } from './music.js';
+import { GAME_MODULES } from './games/index.js';
+
+const $ = (id) => document.getElementById(id);
+bindMusicToggle($('music-toggle'));
+
+const gameId = decodeURIComponent(window.location.pathname.split('/').pop() || '');
+const mod = Object.hasOwn(GAME_MODULES, gameId) ? GAME_MODULES[gameId] : null;
+if (!mod) window.location.assign('/lobby');
+
+let me = null;
+let runId = null;
+let hb = null;
+let instance = null;
+let best = 0;
+
+const overlay = $('overlay');
+const startBtn = $('start-btn');
+
+function setOverlay(title, text, button) {
+  $('ov-title').textContent = title;
+  $('ov-text').textContent = text;
+  startBtn.textContent = button;
+  overlay.hidden = false;
+  startBtn.focus();
+}
+
+async function loadBoard() {
+  const { leaderboard } = await api(`/api/games/${encodeURIComponent(gameId)}/leaderboard`);
+  const ol = $('board');
+  ol.replaceChildren();
+  if (!leaderboard.length) ol.append(el('li', { class: 'empty', text: 'Ancora nessun record' }));
+  for (const r of leaderboard) {
+    ol.append(el('li', { class: r.username === me.user.username ? 'me' : '' },
+      el('span', { class: 'r', text: `#${r.rank}` }),
+      el('span', { class: 'n', text: r.username }),
+      el('span', { class: 's', text: fmt(r.score) })));
+  }
+}
+
+async function onGameOver(score) {
+  clearInterval(hb);
+  const id = runId; runId = null;
+  setOverlay('GAME OVER', `PUNTEGGIO ${fmt(score)} - invio in corso...`, 'RIGIOCA');
+  startBtn.disabled = true;
+  try {
+    const r = await api(`/api/games/${encodeURIComponent(gameId)}/finish`, { method: 'POST', body: { runId: id, score } });
+    best = Math.max(best, r.best || 0);
+    $('hud-best').textContent = `BEST ${fmt(best)}`;
+    $('ov-text').textContent = `PUNTEGGIO ${fmt(score)} • RECORD ${fmt(r.best)} • POSIZIONE #${r.rank ?? '-'}`;
+    loadBoard().catch(() => {});
+  } catch (e) {
+    $('ov-text').textContent = `PUNTEGGIO ${fmt(score)} - ${e.message}`;
+  } finally {
+    startBtn.disabled = false;
+  }
+}
+
+async function startGame() {
+  startBtn.disabled = true;
+  try {
+    const r = await api(`/api/games/${encodeURIComponent(gameId)}/start`, { method: 'POST' });
+    runId = r.runId;
+  } catch (e) {
+    toast(e.message);
+    startBtn.disabled = false;
+    return;
+  }
+  instance?.destroy();
+  $('hud-score').textContent = 'SCORE 0';
+  instance = mod.createGame($('screen'), {
+    onScore: (s) => { $('hud-score').textContent = `SCORE ${fmt(s)}`; },
+    onLives: (n) => { $('hud-lives').textContent = n > 0 ? '♥'.repeat(Math.min(n, 9)) : ''; },
+    onGameOver,
+  });
+  overlay.hidden = true;
+  startBtn.disabled = false;
+  instance.start();
+  // heartbeat: tiene aggiornato il conteggio "in partita" del game server in Redis
+  clearInterval(hb);
+  hb = setInterval(() => {
+    if (runId) api(`/api/games/${encodeURIComponent(gameId)}/heartbeat`, { method: 'POST', body: { runId } }).catch(() => {});
+  }, 30_000);
+}
+
+startBtn.addEventListener('click', startGame);
+document.addEventListener('visibilitychange', () => {
+  if (!instance || !runId) return;
+  if (document.hidden) instance.stop(); else instance.start();
+});
+
+async function main() {
+  await initCsrf();
+  me = await api('/api/me');
+  const { games } = await api('/api/games');
+  const game = games.find((g) => g.id === gameId);
+  if (!game) { window.location.assign('/lobby'); return; }
+  document.title = `${game.title} - NEON NIGHT ARCADE`;
+  $('game-title').textContent = game.title;
+  $('controls').textContent = game.controls;
+  $('frame').style.setProperty('--c', game.color);
+  best = me.bests[gameId]?.best || 0;
+  $('hud-best').textContent = `BEST ${fmt(best)}`;
+  // schermata di attesa animata
+  const ctx = $('screen').getContext('2d');
+  const attract = (ts) => { if (instance) return; mod.drawPreview(ctx, 800, 450, ts / 1000); requestAnimationFrame(attract); };
+  requestAnimationFrame(attract);
+  setOverlay(game.title, game.tagline, 'START');
+  await loadBoard();
+}
+
+main().catch((e) => toast(e.message));

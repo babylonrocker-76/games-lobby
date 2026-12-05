@@ -1,0 +1,132 @@
+import { api, el, toast, fmt, initCsrf } from './common.js';
+import { bindMusicToggle } from './music.js';
+import { GAME_MODULES } from './games/index.js';
+
+const $ = (id) => document.getElementById(id);
+bindMusicToggle($('music-toggle'));
+
+let me = null;
+let games = [];
+const sections = new Map();
+const previews = [];
+
+function serverBadge(server) {
+  const b = el('span', { class: 'badge' });
+  b.append(el('span', { class: `led ${server.status}` }), `${server.name} `, el('b', { text: server.status }));
+  return b;
+}
+
+function renderBoard(ol, rows) {
+  ol.replaceChildren();
+  if (!rows.length) { ol.append(el('li', { class: 'empty', text: 'Nessun punteggio: sii il primo!' })); return; }
+  for (const r of rows.slice(0, 5)) {
+    const li = el('li', { class: r.username === me.user.username ? 'me' : '' },
+      el('span', { class: 'r', text: `#${r.rank}` }),
+      el('span', { class: 'n', text: r.username }),
+      el('span', { class: 's', text: fmt(r.score) }));
+    ol.append(li);
+  }
+}
+
+function buildSection(game) {
+  const locked = game.tier === 'premium' && me.user.tier !== 'premium';
+  const section = el('section', { class: 'game-section', id: `game-${game.id}`, 'aria-labelledby': `title-${game.id}` });
+  section.style.setProperty('--c', game.color);
+
+  const canvas = el('canvas', { width: '400', height: '225', 'aria-hidden': 'true' });
+  const art = el('div', { class: 'game-art' }, canvas);
+  if (locked) art.append(el('span', { class: 'lock-overlay', text: '★ PREMIUM' }));
+
+  const badges = el('div', { class: 'badges' });
+  const info = el('div', { class: 'game-info' },
+    el('h3', { id: `title-${game.id}`, text: game.title }),
+    el('p', { class: 'tagline', text: game.tagline }),
+    el('p', { class: 'desc', text: game.description }),
+    el('p', { class: 'controls', text: `COMANDI: ${game.controls}` }),
+    badges,
+  );
+  if (locked) {
+    info.append(el('button', { class: 'play-btn locked', type: 'button', disabled: 'disabled', text: '🔒 SOLO PREMIUM' }));
+  } else {
+    info.append(el('a', { class: 'play-btn', href: `/play/${encodeURIComponent(game.id)}`, text: '▶ GIOCA' }));
+  }
+
+  const ol = el('ol');
+  const pb = el('p', { class: 'pb' });
+  const board = el('div', { class: 'board' }, el('h4', { text: 'HALL OF FAME' }), ol, pb);
+
+  section.append(art, info, board);
+  $('games').append(section);
+
+  const mod = GAME_MODULES[game.id];
+  if (mod?.drawPreview) previews.push({ ctx: canvas.getContext('2d'), w: canvas.width, h: canvas.height, draw: mod.drawPreview });
+
+  sections.set(game.id, { badges, ol, pb });
+}
+
+function updateSection(game, stats) {
+  const s = sections.get(game.id);
+  if (!s) return;
+  const g = stats.games[game.id];
+  s.badges.replaceChildren(
+    serverBadge(g.server),
+    el('span', { class: 'badge' }, 'GIOCATORI ', el('b', { text: `${g.server.players}/${g.server.capacity}` })),
+    el('span', { class: 'badge' }, 'TICK ', el('b', { text: `${g.server.tickMs}ms` })),
+    el('span', { class: 'badge' }, 'PARTITE ', el('b', { text: fmt(g.plays) })),
+  );
+  const best = me.bests[game.id];
+  s.pb.replaceChildren('IL TUO RECORD: ', el('b', { text: best ? fmt(best.best) : '---' }), best ? ` (${best.plays} partite)` : '');
+}
+
+async function refreshStats() {
+  try {
+    const stats = await api('/api/lobby/stats');
+    $('s-online').textContent = fmt(stats.online);
+    $('s-players').textContent = fmt(stats.players);
+    $('s-premium').textContent = fmt(stats.premium);
+    $('s-plays').textContent = fmt(stats.totalPlays);
+    $('s-playing').textContent = fmt(Object.values(stats.games).reduce((a, g) => a + g.server.players, 0));
+    for (const game of games) updateSection(game, stats);
+  } catch { /* riprova al prossimo giro */ }
+}
+
+async function refreshBoards() {
+  await Promise.all(games.map(async (g) => {
+    try {
+      const { leaderboard } = await api(`/api/games/${encodeURIComponent(g.id)}/leaderboard`);
+      renderBoard(sections.get(g.id).ol, leaderboard);
+    } catch { /* ignora */ }
+  }));
+}
+
+function animatePreviews(ts) {
+  const t = ts / 1000;
+  for (const p of previews) p.draw(p.ctx, p.w, p.h, t);
+  requestAnimationFrame(animatePreviews);
+}
+
+$('logout').addEventListener('click', async () => {
+  try { const r = await api('/api/auth/logout', { method: 'POST' }); window.location.assign(r.redirect || '/'); } catch { window.location.assign('/'); }
+});
+
+async function main() {
+  await initCsrf();
+  me = await api('/api/me');
+  $('player-name').textContent = me.user.username;
+  $('avatar').textContent = me.user.username.charAt(0).toUpperCase();
+  const tier = $('player-tier');
+  tier.textContent = me.user.tier.toUpperCase();
+  tier.className = `tier ${me.user.tier === 'premium' ? 'premium' : 'guest'}`;
+
+  ({ games } = await api('/api/games'));
+  games.forEach(buildSection);
+  requestAnimationFrame(animatePreviews);
+  await Promise.all([refreshStats(), refreshBoards()]);
+  setInterval(refreshStats, 10_000);
+  setInterval(refreshBoards, 30_000);
+
+  const locked = new URLSearchParams(window.location.search).get('locked');
+  if (locked) toast('Questo cabinato e\' riservato ai giocatori PREMIUM.');
+}
+
+main().catch((e) => toast(e.message));

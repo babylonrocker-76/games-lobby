@@ -1,0 +1,205 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import express from 'express';
+import session from 'express-session';
+import { RedisStore } from 'connect-redis';
+import { z } from 'zod';
+
+import { config } from './config.js';
+import { migrate, pool } from './db.js';
+import { redis, connectRedis } from './redis.js';
+import { GAMES, GAME_IDS, canPlay, publicGame } from './games.js';
+import {
+  securityHeaders, permissionsPolicy, noStore, globalLimiter, apiLimiter, loginLimiter,
+  registerLimiter, scoreLimiter, csrfProtection, issueCsrfToken, requireJson,
+} from './security.js';
+import { initAuth, register, login, logout, requireAuthApi, requireAuthPage, optionalUser } from './auth.js';
+import {
+  lobbyStats, leaderboard, startRun, finishRun, heartbeat, getPersonalBests, warmUpCache, startServerMonitor,
+} from './stats.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PUBLIC = path.join(__dirname, '..', 'public');
+const SESSION_COOKIE = config.isProd ? '__Host-sid' : 'sid';
+
+await connectRedis();
+await migrate();
+await initAuth();
+await warmUpCache();
+startServerMonitor();
+
+const app = express();
+app.set('trust proxy', config.trustProxy);
+app.set('sessionCookieName', SESSION_COOKIE);
+app.disable('x-powered-by');
+app.set('etag', false);
+
+// healthcheck interno (non esposto da nginx con informazioni sensibili)
+app.get('/healthz', async (_req, res) => {
+  try {
+    await Promise.all([redis.ping(), pool.query('SELECT 1')]);
+    res.json({ ok: true });
+  } catch {
+    res.status(503).json({ ok: false });
+  }
+});
+
+app.use(securityHeaders);
+app.use(permissionsPolicy);
+app.use(globalLimiter);
+
+// asset statici (solo lettura, nessun listing di directory, niente dotfile)
+app.use('/static', express.static(path.join(PUBLIC, 'static'), {
+  dotfiles: 'deny', index: false, redirect: false, maxAge: '1h', fallthrough: false,
+}));
+
+app.use(session({
+  name: SESSION_COOKIE,
+  store: new RedisStore({ client: redis, prefix: 'sess:', ttl: config.sessionTtlSeconds }),
+  secret: config.sessionSecret,
+  resave: false,
+  saveUninitialized: false,  // nessuna sessione per visitatori anonimi (anti-DoS sulla memoria)
+  rolling: true,
+  unset: 'destroy',
+  cookie: {
+    httpOnly: true,
+    secure: config.isProd,
+    sameSite: 'strict',
+    path: '/',
+    maxAge: config.sessionTtlSeconds * 1000,
+  },
+}));
+
+// body parser con limiti stretti
+app.use(express.json({ limit: '4kb', strict: true, type: 'application/json' }));
+
+// ------------------------------- pagine -------------------------------------
+const sendPage = (file) => (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.sendFile(path.join(PUBLIC, file));
+};
+
+app.get('/', sendPage('index.html'));
+app.get('/lobby', requireAuthPage, sendPage('lobby.html'));
+app.get('/play/:gameId', requireAuthPage, (req, res, next) => {
+  const game = Object.hasOwn(GAMES, req.params.gameId) ? GAMES[req.params.gameId] : null;
+  if (!game) return res.redirect(303, '/lobby');
+  if (!canPlay(req.user, game)) return res.redirect(303, '/lobby?locked=' + encodeURIComponent(game.id));
+  return sendPage('play.html')(req, res, next);
+});
+
+// --------------------------------- API --------------------------------------
+const api = express.Router();
+api.use(noStore, apiLimiter, requireJson, csrfProtection);
+
+api.get('/csrf', (req, res) => res.json({ token: issueCsrfToken(req, res) }));
+
+api.post('/auth/register', registerLimiter, register);
+api.post('/auth/login', loginLimiter, login);
+api.post('/auth/logout', logout);
+
+api.get('/session', async (req, res) => {
+  const user = await optionalUser(req);
+  res.json({ authenticated: Boolean(user), user: user ? { username: user.username, tier: user.tier } : null });
+});
+
+api.get('/games', (_req, res) => res.json({ games: GAME_IDS.map((id) => publicGame(GAMES[id])) }));
+
+// Statistiche pubbliche della home (solo aggregati)
+api.get('/stats/public', async (_req, res) => {
+  const s = await lobbyStats();
+  res.json({ online: s.online, players: s.players, totalPlays: s.totalPlays });
+});
+
+api.get('/me', requireAuthApi, async (req, res) => {
+  const bests = await getPersonalBests(req.user.id);
+  res.json({ user: { username: req.user.username, tier: req.user.tier, createdAt: req.user.createdAt }, bests });
+});
+
+api.get('/lobby/stats', requireAuthApi, async (_req, res) => res.json(await lobbyStats()));
+
+const gameParam = z.enum(GAME_IDS);
+const runSchema = z.strictObject({ runId: z.string().regex(/^[A-Za-z0-9_-]{24}$/) });
+const finishSchema = z.strictObject({
+  runId: z.string().regex(/^[A-Za-z0-9_-]{24}$/),
+  score: z.number().int().min(0).max(10_000_000),
+});
+
+function resolveGame(req, res) {
+  const parsed = gameParam.safeParse(req.params.gameId);
+  if (!parsed.success) {
+    res.status(404).json({ error: 'Gioco inesistente.' });
+    return null;
+  }
+  const game = GAMES[parsed.data];
+  if (req.user && !canPlay(req.user, game)) {
+    res.status(403).json({ error: 'Gioco riservato agli utenti PREMIUM.' });
+    return null;
+  }
+  return game;
+}
+
+api.get('/games/:gameId/leaderboard', requireAuthApi, async (req, res) => {
+  const parsed = gameParam.safeParse(req.params.gameId);
+  if (!parsed.success) return res.status(404).json({ error: 'Gioco inesistente.' });
+  return res.json({ leaderboard: await leaderboard(parsed.data) });
+});
+
+api.post('/games/:gameId/start', requireAuthApi, scoreLimiter, async (req, res) => {
+  const game = resolveGame(req, res);
+  if (!game) return undefined;
+  return res.json({ runId: await startRun(req.user, game.id), game: publicGame(game) });
+});
+
+api.post('/games/:gameId/heartbeat', requireAuthApi, async (req, res) => {
+  const game = resolveGame(req, res);
+  if (!game) return undefined;
+  const parsed = runSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Richiesta non valida.' });
+  return res.json({ ok: await heartbeat(req.user, game.id, parsed.data.runId) });
+});
+
+api.post('/games/:gameId/finish', requireAuthApi, scoreLimiter, async (req, res) => {
+  const game = resolveGame(req, res);
+  if (!game) return undefined;
+  const parsed = finishSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Richiesta non valida.' });
+  return res.json(await finishRun(req.user, game.id, parsed.data.runId, parsed.data.score));
+});
+
+app.use('/api', api);
+
+// ------------------------------ 404 / errori --------------------------------
+app.use((req, res) => {
+  if (req.path.startsWith('/api/')) return res.status(404).json({ error: 'Non trovato.' });
+  return res.status(404).sendFile(path.join(PUBLIC, '404.html'));
+});
+
+// nessun dettaglio interno (stack trace, query) viene mai restituito al client
+// eslint-disable-next-line no-unused-vars
+app.use((err, req, res, _next) => {
+  const status = Number.isInteger(err.status) && err.status >= 400 && err.status < 600 ? err.status : 500;
+  if (status >= 500) console.error('[error]', req.method, req.path, err.message);
+  if (err.type === 'entity.too.large') return res.status(413).json({ error: 'Richiesta troppo grande.' });
+  if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'JSON non valido.' });
+  const message = status < 500 && err.expose !== false ? err.message : 'Errore interno.';
+  if (req.path.startsWith('/api/')) return res.status(status).json({ error: message });
+  return res.status(status).send('Errore');
+});
+
+const server = app.listen(config.port, () => console.log(`[arcade] in ascolto sulla porta ${config.port}`));
+// timeout lato Node contro connessioni lente
+server.headersTimeout = 15_000;
+server.requestTimeout = 20_000;
+server.keepAliveTimeout = 20_000;
+
+const shutdown = () => {
+  console.log('[arcade] arresto...');
+  server.close(async () => {
+    await Promise.allSettled([redis.quit(), pool.end()]);
+    process.exit(0);
+  });
+  setTimeout(() => process.exit(1), 10_000).unref();
+};
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);

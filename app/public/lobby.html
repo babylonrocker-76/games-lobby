@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>LOBBY - NEON NIGHT ARCADE</title>
+  <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/css/arcade.css">
+  <script type="module" src="/static/js/lobby.js"></script>
+</head>
+<body class="lobby">
+  <div class="crt" aria-hidden="true"></div>
+
+  <header class="lobby-header">
+    <h1 class="lobby-logo"><a href="/" class="neon-pink">NEON NIGHT ARCADE</a></h1>
+    <div class="header-actions">
+      <div class="player-card">
+        <span class="avatar" id="avatar" aria-hidden="true">?</span>
+        <span id="player-name">PLAYER</span>
+        <span class="tier guest" id="player-tier">GUEST</span>
+      </div>
+      <button id="music-toggle" class="btn-icon" type="button" aria-pressed="false">&#9835; MUSICA: OFF</button>
+      <button id="logout" class="btn-ghost" type="button">LOGOUT</button>
+    </div>
+  </header>
+
+  <main class="lobby-main">
+    <h2 class="lobby-title neon-cyan">SELEZIONA IL TUO CABINATO</h2>
+    <p class="lobby-sub">STATISTICHE LIVE AGGIORNATE OGNI 10 SECONDI</p>
+
+    <section class="stats-bar" aria-label="Statistiche lobby">
+      <div class="stat"><div class="k">GIOCATORI ONLINE</div><div class="v" id="s-online">--</div></div>
+      <div class="stat"><div class="k">IN PARTITA ORA</div><div class="v" id="s-playing">--</div></div>
+      <div class="stat"><div class="k">GIOCATORI REGISTRATI</div><div class="v" id="s-players">--</div></div>
+      <div class="stat"><div class="k">MEMBRI PREMIUM</div><div class="v" id="s-premium">--</div></div>
+      <div class="stat"><div class="k">PARTITE GIOCATE</div><div class="v" id="s-plays">--</div></div>
+    </section>
+
+    <div class="games" id="games" aria-live="polite"></div>
+  </main>
+
+  <footer class="footer">INSERT COIN TO CONTINUE &middot; NEON NIGHT ARCADE</footer>
+</body>
+</html>

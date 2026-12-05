@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>PLAY - NEON NIGHT ARCADE</title>
+  <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/css/arcade.css">
+  <script type="module" src="/static/js/play.js"></script>
+</head>
+<body class="play">
+  <div class="crt" aria-hidden="true"></div>
+
+  <header class="lobby-header">
+    <h1 class="lobby-logo"><a href="/lobby" class="neon-pink">&larr; LOBBY</a></h1>
+    <div class="header-actions">
+      <span id="game-title" class="neon-cyan">...</span>
+      <button id="music-toggle" class="btn-icon" type="button" aria-pressed="false">&#9835; MUSICA: OFF</button>
+    </div>
+  </header>
+
+  <main class="play-main">
+    <div class="screen-frame" id="frame">
+      <div class="hud"><span id="hud-score">SCORE 0</span><span id="hud-lives"></span><span id="hud-best">BEST 0</span></div>
+      <canvas id="screen" width="800" height="450" aria-label="Schermo di gioco"></canvas>
+      <div class="overlay" id="overlay">
+        <h2 class="neon-yellow" id="ov-title">READY?</h2>
+        <p id="ov-text">Premi START per giocare</p>
+        <div><button class="btn-neon" id="start-btn" type="button">START</button></div>
+      </div>
+    </div>
+    <aside class="side">
+      <div class="panel-box"><h3>COMANDI</h3><p id="controls">-</p></div>
+      <div class="panel-box board" id="board-box"><h4>TOP 10</h4><ol id="board"></ol></div>
+    </aside>
+  </main>
+</body>
+</html>

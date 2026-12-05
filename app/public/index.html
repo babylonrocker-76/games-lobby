@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>NEON NIGHT ARCADE</title>
+  <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/css/arcade.css">
+  <script type="module" src="/static/js/home.js"></script>
+</head>
+<body class="home">
+  <div class="crt" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <span class="brand-mini">NNA&nbsp;&#9733;&nbsp;EST. 1984</span>
+    <button id="music-toggle" class="btn-icon" type="button" aria-pressed="false" title="Musica on/off">&#9835; MUSICA: OFF</button>
+  </header>
+
+  <main>
+    <section class="hero" aria-labelledby="title">
+      <div class="sky" aria-hidden="true">
+        <div class="stars"></div>
+        <div class="sun"></div>
+        <div class="mountains"></div>
+      </div>
+      <div class="grid-floor" aria-hidden="true"></div>
+
+      <div class="hero-content">
+        <p class="pre-title">&#9733; WELCOME TO THE &#9733;</p>
+        <h1 id="title" class="logo">
+          <span class="logo-top">NEON NIGHT</span>
+          <span class="logo-bottom">ARCADE</span>
+        </h1>
+        <p class="subtitle">LA SALA GIOCHI CHE NON CHIUDE MAI</p>
+
+        <div class="cabinets" aria-hidden="true">
+          <div class="cabinet c1"><div class="screen"></div><div class="panel"><i></i><i></i></div></div>
+          <div class="cabinet c2"><div class="screen"></div><div class="panel"><i></i><i></i></div></div>
+          <div class="cabinet c3"><div class="screen"></div><div class="panel"><i></i><i></i></div></div>
+        </div>
+
+        <button id="insert-coin" class="insert-coin" type="button">INSERT COIN</button>
+        <p class="hint">premi per entrare &middot; la musica parte con il primo click</p>
+
+        <dl class="ticker" aria-live="polite">
+          <div><dt>ONLINE</dt><dd id="st-online">--</dd></div>
+          <div><dt>GIOCATORI</dt><dd id="st-players">--</dd></div>
+          <div><dt>PARTITE</dt><dd id="st-plays">--</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <div class="marquee" aria-hidden="true">
+      <span>&#9733; HIGH SCORE CHALLENGE OGNI NOTTE &#9733; DIVENTA PREMIUM PER SBLOCCARE ORBIT GUARD &#9733; 1 CREDIT = INFINITE PARTITE &#9733; NO CHEATERS ALLOWED &#9733;</span>
+    </div>
+  </main>
+
+  <!-- Pannello di accesso -->
+  <div id="auth-modal" class="modal" hidden>
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+      <button class="modal-close" type="button" id="auth-close" aria-label="Chiudi">&times;</button>
+      <h2 id="auth-title" class="neon-cyan">PLAYER SELECT</h2>
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" class="tab active" id="tab-login" aria-selected="true">LOGIN</button>
+        <button type="button" role="tab" class="tab" id="tab-register" aria-selected="false">NUOVO GIOCATORE</button>
+      </div>
+
+      <form id="login-form" class="auth-form" autocomplete="on" novalidate>
+        <label>USERNAME
+          <input name="username" type="text" autocomplete="username" maxlength="20" required spellcheck="false" autocapitalize="off">
+        </label>
+        <label>PASSWORD
+          <input name="password" type="password" autocomplete="current-password" maxlength="128" required>
+        </label>
+        <button class="btn-neon" type="submit">PRESS START</button>
+      </form>
+
+      <form id="register-form" class="auth-form" autocomplete="on" novalidate hidden>
+        <label>USERNAME
+          <input name="username" type="text" autocomplete="username" maxlength="20" pattern="[A-Za-z0-9_]{3,20}" required spellcheck="false" autocapitalize="off">
+        </label>
+        <label>PASSWORD
+          <input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+        </label>
+        <label>CONFERMA PASSWORD
+          <input name="confirm" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+        </label>
+        <p class="small">Minimo 12 caratteri, almeno 3 tra minuscole, maiuscole, numeri e simboli. I nuovi account partono come <b>GUEST</b>.</p>
+        <button class="btn-neon" type="submit">CREA GIOCATORE</button>
+      </form>
+
+      <p id="auth-error" class="form-error" role="alert"></p>
+    </div>
+  </div>
+
+  <footer class="footer">&copy; NEON NIGHT ARCADE &middot; musica sintetizzata dal vivo nel tuo browser</footer>
+</body>
+</html>
