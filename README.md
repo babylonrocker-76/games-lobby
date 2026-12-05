@@ -42,6 +42,14 @@ Note:
 - Se cambi `LOBBY_HOST`, cancella `nginx/certs/` e rilancia `./scripts/init.sh` per rigenerare il certificato.
 - Se cambi `HTTPS_PORT`, aggiorna anche il reindirizzamento in `nginx/sites-local/local.conf`.
 
+### Se l'avvio fallisce (`app is unhealthy`)
+
+```bash
+docker compose logs app docker-guard --tail 50
+```
+
+- `PASSWORD RIFIUTATA`: i volumi dati sono di un'installazione precedente, creati con un altro `.env`. O rimetti il vecchio `.env` (e `secrets/`), oppure riparti da zero (**cancella utenti e punteggi**): `docker compose --profile games down -v && rm -f .env && rm -rf secrets && ./scripts/init.sh && docker compose up -d --build`. `init.sh` ora segnala da solo questa situazione.
+
 ## Server dei giochi on-demand (orchestratore)
 
 La lobby può accendere e spegnere i server dei giochi solo quando servono, dal pannello **SALA MACCHINE** che vedono solo gli amministratori.

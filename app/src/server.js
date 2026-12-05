@@ -24,8 +24,26 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(__dirname, '..', 'public');
 const SESSION_COOKIE = config.isProd ? '__Host-sid' : 'sid';
 
-await connectRedis();
-await migrate();
+// All'avvio (soprattutto su un'installazione nuova) DB e Redis possono metterci qualche
+// secondo in piu' a essere pronti: si riprova con pazienza invece di uscire subito.
+async function retry(name, fn, attempts = 30) {
+  for (let i = 1; ; i++) {
+    try { return await fn(); } catch (err) {
+      // password sbagliata: inutile riprovare, serve un messaggio chiaro
+      if (err.code === '28P01' || /WRONGPASS|NOAUTH|invalid username-password/i.test(err.message)) {
+        console.error(`[avvio] ${name}: PASSWORD RIFIUTATA. Il volume dati e' stato creato con un altro .env `
+          + "(nuova installazione sopra dati vecchi). Soluzioni: rimettere il vecchio .env, oppure "
+          + "`docker compose down -v` per ripartire da zero (cancella i dati).");
+        throw err;
+      }
+      if (i >= attempts) throw err;
+      console.error(`[avvio] ${name} non pronto (${err.message}), nuovo tentativo ${i}/${attempts}...`);
+      await new Promise((r) => setTimeout(r, Math.min(1000 * i, 5000)));
+    }
+  }
+}
+await retry('redis', connectRedis);
+await retry('database', migrate);
 await initAuth();
 await warmUpCache();
 startServerMonitor();

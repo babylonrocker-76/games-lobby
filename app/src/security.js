@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import helmet from 'helmet';
 import { rateLimit, ipKeyGenerator } from 'express-rate-limit';
 import { RedisStore } from 'rate-limit-redis';
-import { redis } from './redis.js';
+import { redis, redisReady } from './redis.js';
 import { config } from './config.js';
 
 // ---------------------------------------------------------------------------
@@ -62,7 +62,8 @@ function makeLimiter({ prefix, windowMs, limit, keyGenerator, skipSuccessfulRequ
     message: { error: 'Troppe richieste: riprova piu\' tardi.' },
     store: new RedisStore({
       prefix: `rl:${prefix}:`,
-      sendCommand: (...args) => redis.sendCommand(args),
+      // aspetta la connessione: i limiter nascono all'import, prima che Redis sia pronto
+      sendCommand: async (...args) => { await redisReady; return redis.sendCommand(args); },
     }),
   });
 }

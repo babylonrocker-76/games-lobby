@@ -21,6 +21,17 @@ detect_ip() {
 LOBBY_HOST="${1:-$(detect_ip)}"
 
 if [ ! -f .env ]; then
+  # Nuovi segreti + vecchi volumi = DB/Redis/Portainer con password diverse: l'avvio fallirebbe.
+  OLD_VOLS=$(docker volume ls -q 2>/dev/null | grep -E '^games-lobby_(db-data|redis-data|portainer-data)$' || true)
+  if [ -n "$OLD_VOLS" ]; then
+    echo "[!] Esistono gia' dati di un'installazione precedente:"
+    echo "$OLD_VOLS" | sed 's/^/      /'
+    echo "    Sono stati creati con password diverse da quelle che sto per generare."
+    echo "    - per ripartire da zero (CANCELLA utenti e punteggi):  docker compose down -v"
+    echo "    - per tenerli: rimetti qui il vecchio file .env (e la cartella secrets/)"
+    echo "    Poi rilancia ./scripts/init.sh"
+    exit 1
+  fi
   touch .env && chmod 600 .env   # segreti leggibili solo dal proprietario
   cat > .env <<EOF
 # Indirizzo del server in rete locale (la lobby sara' su https://LOBBY_HOST:HTTPS_PORT)
