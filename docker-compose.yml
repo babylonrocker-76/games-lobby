@@ -163,7 +163,7 @@ services:
       GUARD_TOKEN: ${GUARD_TOKEN:?esegui scripts/init.sh}
       GUARD_URL: http://docker-guard:7100
       # whitelist dei giochi gestibili (id dell'etichetta games-lobby.game)
-      ALLOWED_GAMES: ${ALLOWED_GAMES:-demo-server,dominio-profondo,shogun,terre-perdute}
+      ALLOWED_GAMES: ${ALLOWED_GAMES:-demo-server,dominio-profondo,shogun,terre-perdute,labirinto}
     depends_on:
       docker-guard:
         condition: service_healthy

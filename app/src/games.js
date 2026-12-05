@@ -92,6 +92,23 @@ export const GAMES = Object.freeze({
     maxPointsPerSecond: 0,
     basePoints: 0,
   }),
+  labirinto: Object.freeze({
+    id: 'labirinto',
+    title: 'LABIRINTO MALEDETTO',
+    tagline: 'Entrate insieme, uscite vivi',
+    description: "Avventura cooperativa in tempo reale fino a 4 giocatori. Scegli tra Guerriero, Mago, Ladro e Chierica, esplora il labirinto, combatti i mostri a turni con poteri di classe, raccogli armi, armature e pozioni e aiuta la squadra a sopravvivere.",
+    controls: 'TASTIERA / MOUSE · tutti nello stesso labirinto, max 4 giocatori',
+    features: ['1-4 GIOCATORI', 'COOPERATIVO', '4 CLASSI', '16 POTERI', 'EQUIPAGGIAMENTO', 'LIVELLI', 'TEMPO REALE'],
+    genre: 'DUNGEON CRAWLER COOPERATIVO',
+    image: '/static/img/games/labirinto.jpg',
+    status: 'coming-soon',
+    tier: 'guest',
+    color: '#5cff8a',
+    server: 'CRIPTA-01 / EU-SOUTH',
+    capacity: 4,
+    maxPointsPerSecond: 0,
+    basePoints: 0,
+  }),
 });
 
 export const GAME_IDS = Object.keys(GAMES);
@@ -105,6 +122,7 @@ const EXTERNAL = {
   shogun: { port: 'SHOGUN_PORT', url: 'SHOGUN_URL', pass: true },
   'dominio-profondo': { url: 'DOMINIO_PROFONDO_URL', pass: true },
   'terre-perdute': { url: 'TERRE_PERDUTE_URL', pass: true },
+  labirinto: { url: 'LABIRINTO_URL', pass: true },
 };
 const externalCfg = {};
 for (const [id, env] of Object.entries(EXTERNAL)) {
