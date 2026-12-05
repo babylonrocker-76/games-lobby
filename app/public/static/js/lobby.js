@@ -75,8 +75,11 @@ function launchButton(game) {
   if (game.tier === 'premium' && me.user.tier !== 'premium') {
     return el('button', { class: 'play-btn locked', type: 'button', disabled: 'disabled', text: '\uD83D\uDD12 SOLO PREMIUM' });
   }
-  const port = Number(game.launch?.port);
-  const url = `https://${window.location.hostname}:${port}/`;
+  // sottodominio (o /launch/<id> per i giochi protetti dal pass) oppure porta dedicata del proxy (LAN)
+  const target = String(game.launch?.url || '');
+  const url = /^(https:\/\/|\/launch\/)/.test(target)
+    ? target
+    : `https://${window.location.hostname}:${Number(game.launch?.port)}/`;
   return el('a', { class: 'play-btn', href: url, target: '_blank', rel: 'noopener noreferrer', text: '\u25B6 GIOCA' });
 }
 

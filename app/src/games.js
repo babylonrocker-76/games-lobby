@@ -79,19 +79,34 @@ export const GAMES = Object.freeze({
 
 export const GAME_IDS = Object.keys(GAMES);
 
-// Giochi ESTERNI: girano come servizio a parte e la lobby li apre tramite il proxy
-// (porta dedicata, accesso solo per utenti loggati). Si attivano con una variabile
-// d'ambiente che contiene la porta HTTPS del proxy, es. SHOGUN_PORT=8444.
-const EXTERNAL = { shogun: 'SHOGUN_PORT' };
-const externalPort = {};
-for (const [id, envName] of Object.entries(EXTERNAL)) {
-  const port = Number(process.env[envName] || 0);
-  if (Number.isInteger(port) && port > 0 && port < 65536) externalPort[id] = port;
+// Giochi ESTERNI: girano come servizio a parte e la lobby li apre in una nuova scheda.
+// Si attivano con variabili d'ambiente:
+//  - <GIOCO>_URL  indirizzo HTTPS su un sottodominio (dietro Traefik), es. SHOGUN_URL=https://shogun.babylonrocker.eu
+//                 con pass: true l'accesso passa dal pass della lobby (vedi gamepass.js e /launch/:gameId)
+//  - <GIOCO>_PORT porta HTTPS del proxy della lobby (modalita' LAN), es. SHOGUN_PORT=8444
+const EXTERNAL = {
+  shogun: { port: 'SHOGUN_PORT', url: 'SHOGUN_URL', pass: true },
+  'dominio-profondo': { url: 'DOMINIO_PROFONDO_URL', pass: false },
+};
+const externalCfg = {};
+for (const [id, env] of Object.entries(EXTERNAL)) {
+  const rawUrl = env.url ? String(process.env[env.url] || '').trim() : '';
+  if (rawUrl) {
+    try {
+      const u = new URL(rawUrl);
+      if (u.protocol === 'https:' && !u.username && !u.password) {
+        externalCfg[id] = { url: u.origin + '/', pass: env.pass };
+        continue;
+      }
+    } catch { /* ignorato sotto */ }
+    console.error(`[config] ${env.url} non valido (serve un indirizzo https://): ignorato`);
+  }
+  const port = Number((env.port && process.env[env.port]) || 0);
+  if (Number.isInteger(port) && port > 0 && port < 65536) externalCfg[id] = { port };
 }
 export function externalLaunch(game) {
-  return externalPort[game.id] ? { port: externalPort[game.id] } : null;
+  return externalCfg[game.id] || null;
 }
-
 // giochi integrati nella lobby (con punteggi e classifiche)
 export const PLAYABLE_IDS = GAME_IDS.filter((id) => !GAMES[id].status);
 
@@ -112,5 +127,8 @@ export function canPlay(user, game) {
 export function publicGame(g) {
   const { maxPointsPerSecond, basePoints, ...rest } = g;
   const launch = externalLaunch(g);
-  return launch ? { ...rest, status: 'external', launch } : rest;
+  if (!launch) return rest;
+  // gioco protetto dal pass: si passa da /launch/<id>, che crea il pass e reindirizza
+  const pub = launch.url ? { url: launch.pass ? `/launch/${g.id}` : launch.url } : { port: launch.port };
+  return { ...rest, status: 'external', launch: pub };
 }

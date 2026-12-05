@@ -23,11 +23,22 @@ services:
       traefik.http.routers.games-lobby.entrypoints: ${TRAEFIK_ENTRYPOINT:-websecure}
       traefik.http.routers.games-lobby.service: games-lobby
       traefik.http.services.games-lobby.loadbalancer.server.port: "8080"
-    networks: [edge, frontend]
+      # controllo d'accesso per i giochi sui sottodomini (es. Shogun): Traefik chiede alla lobby
+      # se il visitatore ha il pass del gioco; se no lo rimanda al login della lobby
+      traefik.http.middlewares.lobby-auth-shogun.forwardauth.address: http://games-lobby:8080/auth-check/shogun?redirect=1
+      traefik.http.middlewares.lobby-auth-shogun.forwardauth.trustForwardHeader: "false"
+    networks:
+      edge:
+        aliases: [games-lobby]                  # nome con cui Traefik chiama /auth-check
+      frontend: {}
 
   app:
     environment:
       PUBLIC_ORIGIN: https://${LOBBY_DOMAIN:?imposta LOBBY_DOMAIN in .env}
+      # giochi sui sottodomini (li scrive install.sh con --with-shogun / --with-spacex)
+      GAME_PASS_DOMAIN: ${GAME_PASS_DOMAIN:-}
+      SHOGUN_URL: ${SHOGUN_URL:-}
+      DOMINIO_PROFONDO_URL: ${DOMINIO_PROFONDO_URL:-}
 
   # Portainer passa all'edge stack: qui resta definito ma non parte (profilo mai attivato).
   # I suoi dati (volume games-lobby_portainer-data) non vengono cancellati.
