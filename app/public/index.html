@@ -4,55 +4,96 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#07011a">
   <title>NEON NIGHT ARCADE</title>
   <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/static/fonts/monoton.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/fonts/orbitron.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/fonts/press-start-2p.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/css/arcade.css">
+  <link rel="stylesheet" href="/static/css/home.css">
   <script type="module" src="/static/js/home.js"></script>
 </head>
 <body class="home">
+  <canvas id="scene" aria-hidden="true"></canvas>
   <div class="crt" aria-hidden="true"></div>
 
-  <header class="topbar">
-    <span class="brand-mini">NNA&nbsp;&#9733;&nbsp;EST. 1984</span>
-    <button id="music-toggle" class="btn-icon" type="button" aria-pressed="false" title="Musica on/off">&#9835; MUSICA: OFF</button>
+  <header class="home-nav">
+    <a class="nav-logo" href="/">NNA</a>
+    <nav class="nav-links" aria-label="Sezioni">
+      <a href="#cabinati">CABINATI</a>
+      <a href="#sala">LA SALA</a>
+      <a href="#" id="nav-login">LOGIN</a>
+    </nav>
+    <button id="music-toggle" class="player" type="button" aria-pressed="false" title="Musica on/off">
+      <span class="disc" aria-hidden="true"></span>
+      <span class="meta"><b id="music-state" data-music-label>MUSICA: OFF</b><span>MIDNIGHT COIN</span></span>
+      <canvas id="eq" width="128" height="44" aria-hidden="true"></canvas>
+    </button>
   </header>
 
   <main>
-    <section class="hero" aria-labelledby="title">
-      <div class="sky" aria-hidden="true">
-        <div class="stars"></div>
-        <div class="sun"></div>
-        <div class="mountains"></div>
-      </div>
-      <div class="grid-floor" aria-hidden="true"></div>
-
-      <div class="hero-content">
-        <p class="pre-title">&#9733; WELCOME TO THE &#9733;</p>
-        <h1 id="title" class="logo">
-          <span class="logo-top">NEON NIGHT</span>
-          <span class="logo-bottom">ARCADE</span>
+    <section class="hero2" aria-labelledby="title">
+      <div class="hero2-inner">
+        <p class="kicker">&#9733; PLAYER 1 <span class="blink">READY</span> &#9733;</p>
+        <h1 id="title" class="title">
+          <span class="neon-tube">Neon Night</span>
+          <span class="chrome">ARCADE</span>
         </h1>
-        <p class="subtitle">LA SALA GIOCHI CHE NON CHIUDE MAI</p>
+        <p class="tagline2">LA SALA GIOCHI CHE NON CHIUDE MAI</p>
 
-        <div class="cabinets" aria-hidden="true">
-          <div class="cabinet c1"><div class="screen"></div><div class="panel"><i></i><i></i></div></div>
-          <div class="cabinet c2"><div class="screen"></div><div class="panel"><i></i><i></i></div></div>
-          <div class="cabinet c3"><div class="screen"></div><div class="panel"><i></i><i></i></div></div>
+        <div class="cta">
+          <button id="insert-coin" class="coin-btn" type="button">
+            <span class="coin" aria-hidden="true">1</span>INSERT COIN<span class="pulse" aria-hidden="true"></span>
+          </button>
+          <button id="new-player" class="ghost-btn" type="button">NUOVO GIOCATORE</button>
         </div>
 
-        <button id="insert-coin" class="insert-coin" type="button">INSERT COIN</button>
-        <p class="hint">premi per entrare &middot; la musica parte con il primo click</p>
-
-        <dl class="ticker" aria-live="polite">
-          <div><dt>ONLINE</dt><dd id="st-online">--</dd></div>
-          <div><dt>GIOCATORI</dt><dd id="st-players">--</dd></div>
-          <div><dt>PARTITE</dt><dd id="st-plays">--</dd></div>
+        <dl class="scoreboard" aria-live="polite">
+          <div><dt>ONLINE ORA</dt><dd id="st-online">000</dd></div>
+          <div><dt>GIOCATORI</dt><dd id="st-players">000</dd></div>
+          <div><dt>PARTITE</dt><dd id="st-plays">000</dd></div>
+          <div><dt>CABINATI</dt><dd id="st-cabs">00</dd></div>
         </dl>
+      </div>
+      <a class="scroll-hint" href="#cabinati">SCOPRI LA SALA</a>
+    </section>
+
+    <section class="band" id="cabinati" aria-labelledby="cab-title">
+      <h2 class="section-title" id="cab-title">CABINATI IN SALA</h2>
+      <p class="section-sub">SCEGLI LA TUA SFIDA &middot; INSERISCI UN GETTONE PER GIOCARE</p>
+      <div class="cab-row" id="cab-row"></div>
+    </section>
+
+    <section class="band" id="sala" aria-labelledby="sala-title">
+      <h2 class="section-title" id="sala-title">BENVENUTO IN SALA</h2>
+      <p class="section-sub">TUTTO QUELLO CHE SERVE PER UNA NOTTE DA RECORD</p>
+      <div class="features2">
+        <article class="feat">
+          <div class="ico" aria-hidden="true">&#9813;</div>
+          <h3>HALL OF FAME</h3>
+          <p>Classifiche live per ogni cabinato, record personali e statistiche della sala aggiornate in tempo reale. Ogni punto conta.</p>
+        </article>
+        <article class="feat feat-pink">
+          <div class="ico" aria-hidden="true">&#9835;</div>
+          <h3>COLONNA SONORA ORIGINALE</h3>
+          <p>Un beat lo-fi anni 80 composto dal vivo nel tuo browser: synth caldi, drum machine, nastro e vinile. Premi il disco in alto per accenderlo.</p>
+        </article>
+        <article class="feat feat-yellow">
+          <div class="ico" aria-hidden="true">&#9733;</div>
+          <h3>GUEST O PREMIUM</h3>
+          <p>Entra gratis come GUEST e gioca ai cabinati free play. Con il profilo PREMIUM sblocchi i cabinati riservati.</p>
+        </article>
+        <article class="feat feat-green">
+          <div class="ico" aria-hidden="true">&#9670;</div>
+          <h3>A PROVA DI BOSS FINALE</h3>
+          <p>Password cifrate con argon2, sessioni blindate, protezione da brute force e da attacchi DoS. Qui l'unico che bara e' il CPU.</p>
+        </article>
       </div>
     </section>
 
-    <div class="marquee" aria-hidden="true">
-      <span>&#9733; HIGH SCORE CHALLENGE OGNI NOTTE &#9733; DIVENTA PREMIUM PER SBLOCCARE ORBIT GUARD &#9733; 1 CREDIT = INFINITE PARTITE &#9733; NO CHEATERS ALLOWED &#9733;</span>
+    <div class="marquee2" aria-hidden="true">
+      <span>&#9733; HIGH SCORE CHALLENGE OGNI NOTTE &#9733; DIVENTA PREMIUM PER SBLOCCARE ORBIT GUARD &#9733; IN ARRIVO: DOMINIO PROFONDO E SHOGUN &#9733; 1 CREDIT = INFINITE PARTITE &#9733; NO CHEATERS ALLOWED &#9733;</span>
     </div>
   </main>
 
@@ -94,6 +135,6 @@
     </div>
   </div>
 
-  <footer class="footer">&copy; NEON NIGHT ARCADE &middot; musica sintetizzata dal vivo nel tuo browser</footer>
+  <footer class="footer">&copy; NEON NIGHT ARCADE &middot; musica sintetizzata dal vivo nel tuo browser &middot; font Press Start 2P, Monoton e Orbitron (SIL OFL)</footer>
 </body>
 </html>

@@ -76,6 +76,11 @@ class LofiEngine {
     this.bus = ctx.createGain();
     this.bus.gain.value = 0.8;
     this.bus.connect(sat).connect(this.tone).connect(comp).connect(this.master).connect(ctx.destination);
+    // analizzatore per i visualizzatori grafici
+    this.analyser = ctx.createAnalyser();
+    this.analyser.fftSize = 64;
+    this.analyser.smoothingTimeConstant = 0.75;
+    this.master.connect(this.analyser);
 
     // riverbero (impulso generato) e delay per arpeggio
     this.reverb = ctx.createConvolver();
@@ -331,6 +336,13 @@ class LofiEngine {
     this._emit();
   }
 
+  // riempie `out` (Uint8Array) con lo spettro corrente; false se la musica e' spenta
+  levels(out) {
+    if (!this.playing || !this.analyser) return false;
+    this.analyser.getByteFrequencyData(out);
+    return true;
+  }
+
   onChange(fn) { this.listeners.add(fn); }
   _emit() { for (const fn of this.listeners) fn(this.playing); }
 }
@@ -348,9 +360,11 @@ function savePref(on) {
 // Collega un pulsante on/off. I browser permettono l'audio solo dopo un gesto
 // dell'utente: se la preferenza e' "on", la musica parte al primo click/tasto.
 export function bindMusicToggle(button) {
+  const label = button.querySelector('[data-music-label]');
   const render = (on) => {
     button.setAttribute('aria-pressed', String(on));
-    button.textContent = on ? '♫ MUSICA: ON' : '♫ MUSICA: OFF';
+    if (label) label.textContent = on ? 'MUSICA: ON' : 'MUSICA: OFF';
+    else button.textContent = on ? '♫ MUSICA: ON' : '♫ MUSICA: OFF';
   };
   music.onChange(render);
   render(false);

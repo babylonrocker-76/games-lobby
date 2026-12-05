@@ -1,5 +1,7 @@
-import { api, initCsrf, fmt } from './common.js';
+import { api, initCsrf, el } from './common.js';
 import { music, bindMusicToggle, wantsMusic } from './music.js';
+import { startScene } from './scene.js';
+import { GAME_MODULES } from './games/index.js';
 
 const $ = (id) => document.getElementById(id);
 const modal = $('auth-modal');
@@ -8,6 +10,9 @@ const registerForm = $('register-form');
 const errorBox = $('auth-error');
 
 bindMusicToggle($('music-toggle'));
+startScene($('scene'));
+
+const led = (n, digits = 3) => String(Math.max(0, Number(n) || 0)).padStart(digits, '0');
 
 function showTab(which) {
   const login = which === 'login';
@@ -21,14 +26,14 @@ function showTab(which) {
   (login ? loginForm : registerForm).querySelector('input').focus();
 }
 
-async function openModal() {
+async function openModal(tab = 'login') {
   // se e' gia' loggato, si va dritti in lobby
   try {
     const s = await api('/api/session');
     if (s.authenticated) { window.location.assign('/lobby'); return; }
   } catch { /* continua con il login */ }
   modal.hidden = false;
-  showTab('login');
+  showTab(tab);
 }
 
 function closeModal() { modal.hidden = true; }
@@ -37,6 +42,11 @@ $('insert-coin').addEventListener('click', () => {
   if (wantsMusic() && !music.playing) music.start();
   openModal();
 });
+$('new-player').addEventListener('click', () => {
+  if (wantsMusic() && !music.playing) music.start();
+  openModal('register');
+});
+$('nav-login').addEventListener('click', (e) => { e.preventDefault(); openModal(); });
 $('auth-close').addEventListener('click', closeModal);
 modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
 document.addEventListener('keydown', (e) => {
@@ -84,9 +94,9 @@ registerForm.addEventListener('submit', (e) => {
 async function loadStats() {
   try {
     const s = await api('/api/stats/public');
-    $('st-online').textContent = fmt(s.online);
-    $('st-players').textContent = fmt(s.players);
-    $('st-plays').textContent = fmt(s.totalPlays);
+    $('st-online').textContent = led(s.online);
+    $('st-players').textContent = led(s.players);
+    $('st-plays').textContent = led(s.totalPlays);
   } catch { /* statistiche non critiche */ }
 }
 
@@ -94,3 +104,75 @@ initCsrf().catch(() => {});
 loadStats();
 setInterval(loadStats, 15000);
 if (new URLSearchParams(window.location.search).has('login')) openModal();
+
+// ------------------------- cabinati in sala ---------------------------------
+const previews = [];
+
+function cabinet(game) {
+  const soon = game.status === 'coming-soon';
+  const screen = el('div', { class: 'cab-screen' });
+  const mod = GAME_MODULES[game.id];
+  if (!soon && mod?.drawPreview) {
+    const c = el('canvas', { width: '320', height: '240' });
+    screen.append(c);
+    previews.push({ ctx: c.getContext('2d'), draw: mod.drawPreview });
+  } else if (game.image) {
+    screen.append(el('img', { src: game.image, alt: '', loading: 'lazy', decoding: 'async' }));
+  }
+  const label = soon
+    ? el('span', { class: 'cab-label soon', text: 'COMING SOON' })
+    : game.tier === 'premium'
+      ? el('span', { class: 'cab-label premium', text: '\u2605 PREMIUM' })
+      : el('span', { class: 'cab-label free', text: 'FREE PLAY' });
+  const panel = el('div', { class: 'cab-panel', 'aria-hidden': 'true' }, el('span', { class: 'stick' }), el('i'), el('i'));
+  const door = el('div', { class: 'cab-door', 'aria-hidden': 'true' }, el('span'), el('span'));
+  const body = el('div', { class: 'cab-body' }, el('div', { class: 'cab-marquee', text: game.title }), screen, panel, door);
+  const cab = el('button', { class: 'cab', type: 'button', 'aria-label': `${game.title}: ${game.tagline}` },
+    body, el('div', { class: 'cab-floor', 'aria-hidden': 'true' }), label);
+  cab.style.setProperty('--c', game.color);
+  cab.addEventListener('click', () => {
+    if (wantsMusic() && !music.playing) music.start();
+    openModal();
+  });
+  return cab;
+}
+
+async function loadCabinets() {
+  try {
+    const { games } = await api('/api/games');
+    $('cab-row').replaceChildren(...games.map(cabinet));
+    $('st-cabs').textContent = led(games.length, 2);
+    const loop = (ts) => {
+      for (const p of previews) p.draw(p.ctx, 320, 240, ts / 1000);
+      requestAnimationFrame(loop);
+    };
+    if (previews.length) requestAnimationFrame(loop);
+  } catch { /* non critico */ }
+}
+
+// ------------------------ visualizzatore musicale ---------------------------
+const eq = $('eq');
+const eqCtx = eq.getContext('2d');
+const bins = new Uint8Array(32);
+function drawEq(ts) {
+  const on = music.levels(bins);
+  eqCtx.clearRect(0, 0, eq.width, eq.height);
+  const bars = 12; const bw = eq.width / bars;
+  for (let i = 0; i < bars; i++) {
+    const v = on ? bins[i + 1] / 255 : 0.08 + 0.05 * Math.sin(ts / 400 + i);
+    const bh = Math.max(3, v * eq.height);
+    const g = eqCtx.createLinearGradient(0, eq.height, 0, 0);
+    g.addColorStop(0, '#00f0ff'); g.addColorStop(0.6, '#ff2bd6'); g.addColorStop(1, '#ffe100');
+    eqCtx.fillStyle = g;
+    eqCtx.fillRect(i * bw + 2, eq.height - bh, bw - 4, bh);
+  }
+  requestAnimationFrame(drawEq);
+}
+requestAnimationFrame(drawEq);
+loadCabinets();
+
+// barra superiore opaca quando si scorre la pagina
+const nav = document.querySelector('.home-nav');
+const onScroll = () => nav.classList.toggle('scrolled', window.scrollY > 40);
+window.addEventListener('scroll', onScroll, { passive: true });
+onScroll();
