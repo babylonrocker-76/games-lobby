@@ -44,10 +44,10 @@ POSTGRES_USER=arcade
 POSTGRES_PASSWORD=$(rand 40)
 REDIS_PASSWORD=$(rand 40)
 SESSION_SECRET=$(rand 64)
-# --- solo se usi docker-compose.traefik.yml ---
-# LOBBY_DOMAIN=lobby.example.com
-# TRAEFIK_NETWORK=traefik
-# TRAEFIK_ENTRYPOINT=websecure
+# --- dietro l'edge stack (Traefik): li scrive ./scripts/install.sh --domain <nome> ---
+# LOBBY_DOMAIN=lobby.babylonrocker.eu
+# TRAEFIK_NETWORK=edge
+# COMPOSE_FILE=docker-compose.yml:docker-compose.traefik.yml
 EOF
   echo "[ok] .env creato con segreti casuali (LOBBY_HOST=${LOBBY_HOST})"
 else

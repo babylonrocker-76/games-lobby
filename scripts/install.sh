@@ -14,13 +14,16 @@
 #   --yes            non chiedere conferma per --reset
 #   --admin USER     rende USER amministratore (l'utente deve essersi gia' registrato)
 #   --premium USER   rende USER premium (l'utente deve essersi gia' registrato)
-#   --with-shogun    TEST: Shogun gia' attivo sull'host (porta 3000) giocabile dalla lobby su :8444
+#   --with-shogun    TEST: Shogun gia' attivo sull'host (porta 3000) giocabile dalla lobby su :8444 (solo modalita' LAN)
 #   --without-shogun disattiva il collegamento a Shogun
+#   --domain NOME    pubblica la lobby su Internet dietro l'edge stack (Traefik), es. lobby.babylonrocker.eu
+#                    (l'edge stack deve essere gia' installato: repo babylonrocker-76/edge-stack)
+#   --no-traefik     torna alla modalita' LAN (HTTPS self-signed su :8443, Portainer della lobby su :9443)
 # =============================================================================
 set -euo pipefail
 
 REPO="git@github.com:babylonrocker-76/games-lobby.git"
-DIR=""; HOST=""; RESET=0; YES=0; ADMIN=""; PREMIUM=""; SHOGUN=""
+DIR=""; HOST=""; RESET=0; YES=0; ADMIN=""; PREMIUM=""; SHOGUN=""; TRAEFIK=""; DOMAIN=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -33,7 +36,9 @@ while [ $# -gt 0 ]; do
     --premium) PREMIUM="$2"; shift 2 ;;
     --with-shogun) SHOGUN=on; shift ;;
     --without-shogun) SHOGUN=off; shift ;;
-    -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
+    --domain) TRAEFIK=on; DOMAIN="$2"; shift 2 ;;
+    --no-traefik) TRAEFIK=off; shift ;;
+    -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
     *) echo "Opzione sconosciuta: $1 (usa --help)"; exit 2 ;;
   esac
 done
@@ -89,15 +94,40 @@ if ! ./scripts/init.sh ${HOST:+"$HOST"}; then
   die "init.sh si e' fermato (vedi sopra). Se ci sono dati di una vecchia installazione: rilancia con --reset"
 fi
 
-# ---- 3b. giochi esterni opzionali (file compose aggiuntivo, scelto in .env) ----
-if [ -n "$SHOGUN" ]; then
-  sed -i.bak '/^COMPOSE_FILE=/d' .env && rm -f .env.bak
-  if [ "$SHOGUN" = on ]; then
-    echo "COMPOSE_FILE=docker-compose.yml:docker-compose.shogun.yml" >> .env
-    say "Shogun collegato alla lobby (porta ${SHOGUN_PROXY_PORT:-8444})"
-  else
-    say "Shogun scollegato dalla lobby"
+# ---- 3b. modalita' (LAN o dietro Traefik) e giochi esterni: file compose scelti in .env ----
+setenv() { sed -i.bak "/^$1=/d" .env && rm -f .env.bak; [ -z "$2" ] || echo "$1=$2" >> .env; }
+CUR=$(grep -E '^COMPOSE_FILE=' .env | cut -d= -f2- || true)
+case "$CUR" in *traefik*) TRAEFIK_ON=on ;; *) TRAEFIK_ON=off ;; esac
+case "$CUR" in *shogun*)  SHOGUN_ON=on ;;  *) SHOGUN_ON=off ;; esac
+[ -z "$TRAEFIK" ] || TRAEFIK_ON="$TRAEFIK"
+[ -z "$SHOGUN" ] || SHOGUN_ON="$SHOGUN"
+
+if [ "$TRAEFIK_ON" = on ]; then
+  if [ -n "$DOMAIN" ]; then
+    [[ "$DOMAIN" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] || die "dominio non valido: $DOMAIN"
+    setenv LOBBY_DOMAIN "$DOMAIN"
   fi
+  grep -qE '^LOBBY_DOMAIN=.+' .env || die "manca il dominio: rilancia con --domain lobby.tuodominio.it"
+  grep -qE '^TRAEFIK_NETWORK=' .env || setenv TRAEFIK_NETWORK edge
+  NET=$(grep -E '^TRAEFIK_NETWORK=' .env | cut -d= -f2-)
+  docker network inspect "$NET" >/dev/null 2>&1 \
+    || die "la rete docker '$NET' non esiste: installa e avvia prima l'edge stack (babylonrocker-76/edge-stack)"
+fi
+
+FILES="docker-compose.yml"
+if [ "$TRAEFIK_ON" = on ]; then
+  FILES="$FILES:docker-compose.traefik.yml"
+  if [ "$SHOGUN_ON" = on ]; then
+    echo "   [!] Shogun dietro Traefik non e' ancora attivo (avra' il suo sottodominio): per ora resta scollegato"
+  fi
+elif [ "$SHOGUN_ON" = on ]; then
+  FILES="$FILES:docker-compose.shogun.yml"
+fi
+if [ "$FILES" = docker-compose.yml ]; then setenv COMPOSE_FILE ""; else setenv COMPOSE_FILE "$FILES"; fi
+[ "$CUR" = "$(grep -E '^COMPOSE_FILE=' .env | cut -d= -f2- || true)" ] || say "Configurazione compose: $FILES"
+if [ "$TRAEFIK_ON" = on ]; then
+  # il Portainer della lobby non serve piu' (c'e' quello dell'edge stack): si ferma, i dati restano
+  docker compose rm -sf portainer >/dev/null 2>&1 || true
 fi
 
 # ---- 4. build e avvio --------------------------------------------------------
@@ -137,12 +167,18 @@ LH=$(grep -E '^LOBBY_HOST=' .env | cut -d= -f2- || true)
 HP=$(grep -E '^HTTPS_PORT=' .env | cut -d= -f2- || true)
 PP=$(grep -E '^PORTAINER_PORT=' .env | cut -d= -f2- || true)
 say "Fatto!"
-echo "  Lobby:      https://${LH:-localhost}:${HP:-8443}"
-echo "  Portainer:  https://${LH:-localhost}:${PP:-9443}   utente: admin"
-if [ -r secrets/portainer_admin_password ]; then
-  echo "              password: $(cat secrets/portainer_admin_password)   (valida solo al primo accesso, poi la gestisci da Portainer)"
+if [ "$TRAEFIK_ON" = on ]; then
+  LD=$(grep -E '^LOBBY_DOMAIN=' .env | cut -d= -f2-)
+  echo "  Lobby:      https://${LD}   (dietro l'edge stack: certificato e protezioni di Traefik)"
+  echo "  Portainer:  quello dell'edge stack (https://portainer.<dominio>)"
+else
+  echo "  Lobby:      https://${LH:-localhost}:${HP:-8443}"
+  echo "  Portainer:  https://${LH:-localhost}:${PP:-9443}   utente: admin"
+  if [ -r secrets/portainer_admin_password ]; then
+    echo "              password: $(cat secrets/portainer_admin_password)   (valida solo al primo accesso, poi la gestisci da Portainer)"
+  fi
+  if [ "$SHOGUN_ON" = on ]; then
+    echo "  Shogun:     https://${LH:-localhost}:8444   (dalla lobby: pulsante GIOCA nella scheda di Shogun)"
+  fi
+  echo "  Il certificato e' self-signed: il browser chiedera' di accettarlo la prima volta."
 fi
-if grep -q '^COMPOSE_FILE=.*shogun' .env; then
-  echo "  Shogun:     https://${LH:-localhost}:8444   (dalla lobby: pulsante GIOCA nella scheda di Shogun)"
-fi
-echo "  Il certificato e' self-signed: il browser chiedera' di accettarlo la prima volta."
