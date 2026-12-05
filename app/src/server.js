@@ -8,7 +8,9 @@ import { z } from 'zod';
 import { config } from './config.js';
 import { migrate, pool } from './db.js';
 import { redis, connectRedis } from './redis.js';
-import { GAMES, GAME_IDS, canPlay, canLaunch, isPlayable, publicGame } from './games.js';
+import { GAMES, GAME_IDS, canPlay, canLaunch, isPlayable, publicGame, externalLaunch } from './games.js';
+import { issuePass, userIdFromPass, passDomain } from './gamepass.js';
+import { getUserCached } from './stats.js';
 import {
   securityHeaders, permissionsPolicy, noStore, globalLimiter, apiLimiter, loginLimiter,
   registerLimiter, scoreLimiter, adminLimiter, csrfProtection, issueCsrfToken, requireJson,
@@ -108,15 +110,43 @@ const sendPage = (file) => (_req, res) => {
 app.get('/', sendPage('index.html'));
 app.get('/lobby', requireAuthPage, sendPage('lobby.html'));
 
-// Controllo d'accesso per i giochi esterni: lo chiama nginx (auth_request) prima di
-// inoltrare ogni richiesta al gioco. 204 = ok, 401 = non loggato, 403 = non autorizzato.
+// Controllo d'accesso per i giochi esterni, chiamato a ogni richiesta verso il gioco:
+//  - da nginx (auth_request, modalita' LAN): 204 = ok, 401 = non loggato, 403 = non autorizzato;
+//  - da Traefik (forwardAuth, ?redirect=1): 204 = ok, altrimenti 302 verso il login o la lobby.
+// Vale la sessione della lobby oppure il pass del gioco (sottodominio, vedi gamepass.js).
 app.get('/auth-check/:gameId', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   const game = Object.hasOwn(GAMES, req.params.gameId) ? GAMES[req.params.gameId] : null;
   if (!game) return res.sendStatus(404);
-  const user = await optionalUser(req);
-  if (!user) return res.sendStatus(401);
-  return res.sendStatus(canLaunch(user, game) ? 204 : 403);
+  let user = await optionalUser(req);
+  if (!user) {
+    const uid = await userIdFromPass(req, game.id);
+    if (uid) user = await getUserCached(uid);
+  }
+  const redirect = req.query.redirect === '1';
+  const origin = config.allowedOrigins[0];
+  if (!user) return redirect ? res.redirect(302, `${origin}/?login=1`) : res.sendStatus(401);
+  if (!canLaunch(user, game)) {
+    return redirect ? res.redirect(302, `${origin}/lobby?locked=${encodeURIComponent(game.id)}`) : res.sendStatus(403);
+  }
+  return res.sendStatus(204);
+});
+
+// GIOCA su un gioco esterno con pass: crea il pass per quel gioco e apre il gioco
+app.get('/launch/:gameId', requireAuthPage, async (req, res) => {
+  const game = Object.hasOwn(GAMES, req.params.gameId) ? GAMES[req.params.gameId] : null;
+  const launch = game && externalLaunch(game);
+  if (!launch?.url) return res.redirect(303, '/lobby');
+  if (!canLaunch(req.user, game)) return res.redirect(303, '/lobby?locked=' + encodeURIComponent(game.id));
+  if (launch.pass) {
+    if (!passDomain) {
+      console.error('[config] GAME_PASS_DOMAIN mancante: impossibile aprire ' + game.id);
+      return res.redirect(303, '/lobby');
+    }
+    await issuePass(req, res, game.id);
+  }
+  res.setHeader('Cache-Control', 'no-store');
+  return res.redirect(303, launch.url);
 });
 app.get('/play/:gameId', requireAuthPage, (req, res, next) => {
   const game = Object.hasOwn(GAMES, req.params.gameId) ? GAMES[req.params.gameId] : null;

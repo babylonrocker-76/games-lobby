@@ -2,6 +2,7 @@ import argon2 from 'argon2';
 import { z } from 'zod';
 import { q } from './db.js';
 import { redis } from './redis.js';
+import { clearPass } from './gamepass.js';
 import { config } from './config.js';
 import { withHashSlot, issueCsrfToken } from './security.js';
 import { getUserCached, touchPresence, removePresence } from './stats.js';
@@ -147,6 +148,7 @@ export async function logout(req, res) {
     await removePresence(userId);
     await logEvent(userId, 'logout', req.ip);
   }
+  clearPass(req, res);   // il pass dei giochi esterni muore con la sessione
   await destroy(req);
   res.clearCookie(req.app.get('sessionCookieName'), { path: '/' });
   return res.json({ ok: true, redirect: '/' });
