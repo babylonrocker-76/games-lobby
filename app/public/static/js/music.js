@@ -348,12 +348,12 @@ class LofiEngine {
 }
 
 // ---------------------------------------------------------------------------
-// Brano principale: "Midnight Coin" v2, composto e sintetizzato offline
+// Brano principale: "Midnight Coin" v3, composto e sintetizzato offline
 // (tools/music/render.py) e servito come file audio dallo stesso sito.
 // Riprodotto in loop senza stacchi con la Web Audio API. Se il file non si
 // carica, si ripiega sul motore in tempo reale qui sopra.
 // ---------------------------------------------------------------------------
-const TRACK_VERSION = 2;
+const TRACK_VERSION = 3;
 const VOLUME = 0.6;
 
 class TrackPlayer {

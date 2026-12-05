@@ -159,7 +159,7 @@ PORTAINER_PORT=9443
 
 ## Colonna sonora
 
-"Midnight Coin" è un brano lo-fi/synthwave **originale**, composto e sintetizzato da zero in `tools/music/render.py`: 64 battute a 86 BPM in Fa minore (intro, strofa, ritornello, break, ritornello finale, outro), drum machine con swing, basso, pad analogici, piano elettrico FM, arpeggiatore con ping-pong delay, lead, sidechain, wow & flutter, vinile. Il render offline viene servito come `static/audio/midnight-coin.ogg` (Opus) o `.mp3` e suonato in loop senza stacchi con la Web Audio API; se il file non è disponibile la pagina usa il sintetizzatore in tempo reale. Per rigenerarlo: `./tools/music/build.sh`.
+"Midnight Coin" è un brano lo-fi jazz notturno **originale**, composto e sintetizzato da zero in `tools/music/render.py`: 64 battute a 78 BPM con swing, in Fa minore (intro, strofa, ritornello, break, ritornello finale, outro), armonie jazz (maj9#11, m11, 13, ii-V), spazzole e ride, contrabbasso walking, piano elettrico con tremolo, vibrafono, fiato sintetico soffuso, pad, sidechain, wow & flutter, vinile. Il render offline viene servito come `static/audio/midnight-coin.ogg` (Opus) o `.mp3` e suonato in loop senza stacchi con la Web Audio API; se il file non è disponibile la pagina usa il sintetizzatore in tempo reale. Per rigenerarlo: `./tools/music/build.sh`.
 
 ## Sicurezza
 
