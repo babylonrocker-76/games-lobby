@@ -2,7 +2,7 @@
 # Avvio (server in rete locale, HTTPS self-signed su :8443):
 #   ./scripts/init.sh && docker compose up -d --build
 # Dietro Traefik (opzionale): vedi docker-compose.traefik.yml
-name: retro-lobby
+name: games-lobby
 
 x-hardening: &hardening
   restart: unless-stopped
