@@ -1,7 +1,7 @@
 // ===========================================================================
-// NEON NIGHT ARCADE - "Midnight Coin" : beat lo-fi anni 80 ORIGINALE,
-// sintetizzato in tempo reale con la Web Audio API (nessun file audio, nessun
-// brano esistente). Pad synth detunati, basso, batteria drum-machine,
+// NEON NIGHT ARCADE - musica di sottofondo ORIGINALE (nessun brano esistente).
+// Il brano principale e' un file generato offline (vedi TrackPlayer in fondo);
+// il motore qui sotto, sintetizzato in tempo reale, resta come riserva. Pad synth detunati, basso, batteria drum-machine,
 // arpeggio con delay, wow & flutter da nastro e crepitio di vinile.
 // ===========================================================================
 
@@ -347,7 +347,134 @@ class LofiEngine {
   _emit() { for (const fn of this.listeners) fn(this.playing); }
 }
 
-export const music = new LofiEngine();
+// ---------------------------------------------------------------------------
+// Brano principale: "Midnight Coin" v2, composto e sintetizzato offline
+// (tools/music/render.py) e servito come file audio dallo stesso sito.
+// Riprodotto in loop senza stacchi con la Web Audio API. Se il file non si
+// carica, si ripiega sul motore in tempo reale qui sopra.
+// ---------------------------------------------------------------------------
+const TRACK_VERSION = 2;
+const VOLUME = 0.6;
+
+class TrackPlayer {
+  constructor() {
+    this.ctx = null;
+    this.buffer = null;
+    this.loading = null;
+    this.source = null;
+    this.offset = 0;        // posizione (s) da cui riprendere
+    this.startedAt = 0;
+    this.playing = false;
+    this.fallback = null;
+    this.gen = 0;
+    this.listeners = new Set();
+  }
+
+  _url() {
+    const a = document.createElement('audio');
+    const opus = a.canPlayType('audio/ogg; codecs="opus"');
+    const ext = opus === 'probably' || opus === 'maybe' ? 'ogg' : 'mp3';
+    return `/static/audio/midnight-coin.${ext}?v=${TRACK_VERSION}`;
+  }
+
+  _build() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    this.ctx = new AC();
+    this.master = this.ctx.createGain();
+    this.master.gain.value = 0;
+    this.analyser = this.ctx.createAnalyser();
+    this.analyser.fftSize = 64;
+    this.analyser.smoothingTimeConstant = 0.75;
+    this.master.connect(this.analyser);
+    this.master.connect(this.ctx.destination);
+  }
+
+  async _load() {
+    if (this.buffer) return this.buffer;
+    if (!this.loading) {
+      this.loading = (async () => {
+        const res = await fetch(this._url(), { credentials: 'same-origin' });
+        if (!res.ok) throw new Error(`audio ${res.status}`);
+        const data = await res.arrayBuffer();
+        // forma a callback per i Safari piu' vecchi
+        this.buffer = await new Promise((ok, ko) => this.ctx.decodeAudioData(data, ok, ko));
+        return this.buffer;
+      })();
+    }
+    return this.loading;
+  }
+
+  async start() {
+    if (this.playing) return;
+    if (this.fallback) { await this.fallback.start(); return; }
+    if (!this.ctx) this._build();
+    this.playing = true;
+    const gen = ++this.gen;                  // evita due sorgenti se si preme on/off durante il caricamento
+    this._emit();
+    try {
+      await this.ctx.resume();
+      await this._load();
+    } catch {
+      // file non disponibile: motore sintetizzato in tempo reale
+      this.playing = false;
+      this.fallback = new LofiEngine();
+      this.fallback.onChange(() => this._emit());
+      await this.fallback.start();
+      return;
+    }
+    if (!this.playing || gen !== this.gen) return;   // spento (o riavviato) mentre caricava
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.buffer;
+    src.loop = true;
+    src.connect(this.master);
+    const now = this.ctx.currentTime;
+    src.start(now, this.offset % this.buffer.duration);
+    this.startedAt = now - this.offset;
+    this.source = src;
+    this.master.gain.cancelScheduledValues(now);
+    this.master.gain.setValueAtTime(this.master.gain.value, now);
+    this.master.gain.linearRampToValueAtTime(VOLUME, now + 1.8);
+  }
+
+  async stop() {
+    if (this.fallback) { await this.fallback.stop(); return; }
+    if (!this.playing) return;
+    this.playing = false;
+    this._emit();
+    if (!this.source) return;
+    const now = this.ctx.currentTime;
+    this.offset = (now - this.startedAt) % this.buffer.duration;
+    this.master.gain.cancelScheduledValues(now);
+    this.master.gain.setValueAtTime(this.master.gain.value, now);
+    this.master.gain.linearRampToValueAtTime(0, now + 0.5);
+    const src = this.source;
+    this.source = null;
+    src.stop(now + 0.55);
+    setTimeout(() => { if (!this.playing) this.ctx.suspend(); }, 650);
+  }
+
+  get isPlaying() { return this.fallback ? this.fallback.playing : this.playing; }
+
+  levels(out) {
+    if (this.fallback) return this.fallback.levels(out);
+    if (!this.playing || !this.source) return false;
+    this.analyser.getByteFrequencyData(out);
+    return true;
+  }
+
+  onChange(fn) { this.listeners.add(fn); }
+  _emit() { const on = this.isPlaying; for (const fn of this.listeners) fn(on); }
+}
+
+const player = new TrackPlayer();
+// interfaccia usata dalle pagine: music.playing / start() / stop() / levels() / onChange()
+export const music = {
+  get playing() { return player.isPlaying; },
+  start: () => player.start(),
+  stop: () => player.stop(),
+  levels: (out) => player.levels(out),
+  onChange: (fn) => player.onChange(fn),
+};
 
 export function wantsMusic() {
   try { return localStorage.getItem(PREF_KEY) !== 'off'; } catch { return true; }

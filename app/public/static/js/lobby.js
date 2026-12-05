@@ -1,5 +1,5 @@
 import { api, el, toast, fmt, initCsrf } from './common.js';
-import { bindMusicToggle } from './music.js';
+import { bindMusicToggle } from './music.js?v=4';
 import { GAME_MODULES } from './games/index.js';
 
 const $ = (id) => document.getElementById(id);
