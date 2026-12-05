@@ -102,16 +102,30 @@ docker compose exec app node src/cli/set-admin.js <username> on
 
 **Rischio residuo.** Il socket Docker equivale a un accesso root all'host. Qui lo vede solo la guardia, che ha un'allowlist di tre operazioni, un token, nessuna porta esposta e una rete interna raggiungibile solo dall'orchestratore.
 
-## Opzionale: dietro Traefik
+## Su Internet: dietro l'edge stack (Traefik)
 
-Se in futuro vuoi pubblicarla su un dominio con il tuo certificato gestito da Traefik:
+Per pubblicare la lobby su un dominio (es. `lobby.babylonrocker.eu`) si usa l'**edge stack**, un progetto separato
+([babylonrocker-76/edge-stack](https://github.com/babylonrocker-76/edge-stack)) con Traefik, CrowdSec e Portainer
+che fa da unico ingresso per tutte le applicazioni del dominio.
 
 ```bash
-# in .env: LOBBY_DOMAIN=lobby.tuodominio.it, TRAEFIK_NETWORK=<rete docker di Traefik>, TRAEFIK_ENTRYPOINT=websecure
-docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d --build
+# 1. una volta: installa l'edge stack (vedi il suo README)
+# 2. poi, da qui:
+./scripts/install.sh --domain lobby.babylonrocker.eu                 # lobby su https://lobby.babylonrocker.eu
+./scripts/install.sh --domain lobby.babylonrocker.eu --with-shogun   # + Shogun su https://lobby.babylonrocker.eu:8444
+./scripts/install.sh --no-traefik                                    # torna alla modalita' LAN (:8443)
 ```
 
-In questa modalità nginx non pubblica porte sull'host, riceve il traffico solo da Traefik e accetta `X-Forwarded-For` solo dalle reti private Docker, così rate limit e blocchi lavorano sull'IP vero del giocatore.
+In questa modalità (`docker-compose.traefik.yml`, scelto in `.env` con `COMPOSE_FILE`):
+
+- nginx **non pubblica porte** sull'host: il traffico entra solo da Traefik sulla rete Docker `edge`;
+- certificato, HTTPS, HSTS, rate limit globale e blocco degli IP ostili (CrowdSec) sono dell'edge stack; nginx
+  mantiene i suoi limiti per IP e accetta `X-Forwarded-For` solo dalle reti private Docker, quindi lavora sull'IP vero del giocatore;
+- il **Portainer della lobby viene spento** (resta definito, i dati restano nel volume): si usa quello dell'edge stack,
+  raggiungibile solo dalla LAN. `--no-traefik` lo riaccende;
+- Shogun (`--with-shogun`) passa dall'ingresso HTTPS 8444 di Traefik (`docker-compose.traefik-shogun.yml`) con lo stesso controllo di login.
+
+Se in `.env` avevi impostato a mano `PUBLIC_ORIGIN`, toglilo: dietro Traefik vale `https://<LOBBY_DOMAIN>`.
 
 ### Promuovere un giocatore a PREMIUM o AMMINISTRATORE
 
@@ -156,6 +170,7 @@ PORTAINER_PORT=9443
 - in Portainer: *Settings → Authentication* per ridurre la durata della sessione;
 - quando non serve: `docker compose stop portainer` (la lobby continua a funzionare);
 - **non** esporre mai la 9443 su Internet né dietro Traefik pubblico.
+- quando la lobby va su Internet (`--domain`), questo Portainer si spegne da solo: usa quello dell'edge stack.
 
 ## Test: giocare a Shogun dalla lobby
 
@@ -193,12 +208,14 @@ Variabili opzionali in `.env`: `SHOGUN_PROXY_PORT` (default 8444), `SHOGUN_UPSTR
 
 ```
 docker-compose.yml        stack: proxy, app, db, redis (HTTPS self-signed, rete locale)
-docker-compose.traefik.yml override opzionale per stare dietro Traefik
+docker-compose.traefik.yml override per stare dietro l'edge stack (Traefik)
+docker-compose.traefik-shogun.yml  Shogun dietro l'edge stack (porta 8444 di Traefik)
 orchestrator/              orchestratore interno + guardia del socket Docker
 nginx/nginx.conf          impostazioni globali, rate limiting, hardening
 nginx/lobby-locations.conf regole comuni di proxy verso l'app
 nginx/sites-local/        server block HTTPS self-signed (predefinito)
-nginx/sites/              server block dietro Traefik (opzionale)
+nginx/sites/              server block dietro Traefik
+nginx/extra-shogun-traefik/  Shogun dietro Traefik (HTTP interno, IP reale da Traefik)
 scripts/init.sh           generazione dei segreti e del certificato
 app/
   Dockerfile              build multi-stage, immagine non-root
