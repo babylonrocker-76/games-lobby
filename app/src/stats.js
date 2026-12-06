@@ -7,6 +7,11 @@ import { countRun, observeRunDuration } from './metrics.js';
 
 const ONLINE_WINDOW_MS = 120_000;   // utente "online" se attivo negli ultimi 2 minuti
 const PLAYING_WINDOW_MS = 90_000;   // giocatore "in partita" se ha mandato heartbeat negli ultimi 90s
+// Giochi esterni (es. Shogun): non mandano heartbeat. La lobby li vede solo dai controlli d'accesso
+// di Traefik/nginx (/auth-check), che arrivano a ogni richiesta HTTP ma non dentro il websocket:
+// un giocatore conta "in partita" (e online) se il gioco ha fatto una richiesta negli ultimi 10 minuti.
+const EXTERNAL_PLAYING_WINDOW_MS = 10 * 60_000;
+const playingWindow = (gameId) => (externalLaunch(GAMES[gameId]) ? EXTERNAL_PLAYING_WINDOW_MS : PLAYING_WINDOW_MS);
 const RUN_TTL_S = 60 * 60;          // una partita puo' durare al massimo 1 ora
 const STATS_CACHE_TTL_S = 5;
 const startedAt = Date.now();
@@ -66,13 +71,30 @@ export async function removePresence(userId) {
   for (const g of GAME_IDS) await redis.zRem(K.playing(g), String(userId));
 }
 
+// Chi sta usando un gioco esterno (richiesta passata da /auth-check): conta come in partita e online.
+export async function touchExternalPlay(userId, gameId) {
+  await redis.zAdd(K.playing(gameId), { score: Date.now(), value: String(userId) });
+}
+
+// Utenti online = attivi nella lobby negli ultimi 2 minuti + chi sta giocando a un gioco esterno
+// (mentre gioca non tocca la lobby). Sola lettura: nessuna scrittura su Redis.
+async function onlineUsers(now) {
+  const ids = new Set(await redis.zRangeByScore(K.online, now - ONLINE_WINDOW_MS, '+inf'));
+  for (const g of GAME_IDS) {
+    if (!externalLaunch(GAMES[g])) continue;
+    for (const id of await redis.zRangeByScore(K.playing(g), now - EXTERNAL_PLAYING_WINDOW_MS, '+inf')) ids.add(id);
+  }
+  return ids.size;
+}
+
 async function onlineCount() {
-  await redis.zRemRangeByScore(K.online, '-inf', Date.now() - ONLINE_WINDOW_MS);
-  return redis.zCard(K.online);
+  const now = Date.now();
+  await redis.zRemRangeByScore(K.online, '-inf', now - ONLINE_WINDOW_MS);
+  return onlineUsers(now);
 }
 
 async function playingCount(gameId) {
-  await redis.zRemRangeByScore(K.playing(gameId), '-inf', Date.now() - PLAYING_WINDOW_MS);
+  await redis.zRemRangeByScore(K.playing(gameId), '-inf', Date.now() - playingWindow(gameId));
   return redis.zCard(K.playing(gameId));
 }
 
@@ -193,11 +215,11 @@ export function startServerMonitor() {
 // Sola lettura: a differenza di onlineCount() non ripulisce i set (nessuna scrittura da /metrics).
 export async function metricsSnapshot() {
   const now = Date.now();
-  const online = await redis.zCount(K.online, now - ONLINE_WINDOW_MS, '+inf');
+  const online = await onlineUsers(now);
   const playing = {};
   const plays = {};
   for (const g of GAME_IDS) {
-    playing[g] = await redis.zCount(K.playing(g), now - PLAYING_WINDOW_MS, '+inf');
+    playing[g] = await redis.zCount(K.playing(g), now - playingWindow(g), '+inf');
     plays[g] = Number((await redis.get(K.plays(g))) || 0);
   }
   const { rows } = await q(`SELECT tier, is_admin, totp_enabled, COUNT(*)::int AS n FROM users GROUP BY 1, 2, 3`);

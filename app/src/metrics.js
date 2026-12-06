@@ -144,8 +144,8 @@ function gauge(name, help, labelNames, pick) {
     },
   });
 }
-gauge('lobby_users_online', 'Utenti attivi negli ultimi 2 minuti', [], (s, g) => g.set(s.online));
-gauge('lobby_players_in_game', 'Giocatori in partita per gioco (heartbeat negli ultimi 90s)', ['game'], (s, g) => {
+gauge('lobby_users_online', 'Utenti attivi nella lobby negli ultimi 2 minuti o dentro un gioco esterno', [], (s, g) => g.set(s.online));
+gauge('lobby_players_in_game', 'Giocatori in partita per gioco (heartbeat negli ultimi 90s; giochi esterni: richiesta negli ultimi 10 minuti)', ['game'], (s, g) => {
   for (const id of GAME_IDS) g.set({ game: id }, s.playing[id] || 0);
 });
 gauge('lobby_users', 'Utenti registrati per profilo', ['tier'], (s, g) => {
