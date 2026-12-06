@@ -162,6 +162,38 @@ docker compose exec app node src/cli/set-tier.js <username> premium   # oppure g
 docker compose exec app node src/cli/set-admin.js <username> on       # oppure off
 ```
 
+## Monitoring (Grafana dell'edge stack)
+
+Con il modulo di monitoring dell'[edge stack](https://github.com/babylonrocker-76/edge-stack) attivo
+(`./scripts/install.sh --monitoring on` là), la lobby si collega con:
+
+```bash
+./scripts/install.sh --with-monitoring      # una volta: resta attivo in .env (--without-monitoring per toglierlo)
+```
+
+In Grafana (`https://grafana.babylonrocker.eu`, dashboard **Lobby e giochi** e **Sicurezza**) compaiono:
+
+| Metrica | Cosa misura |
+|---|---|
+| `lobby_users_online`, `lobby_players_in_game{game}` | utenti attivi negli ultimi 2 minuti, giocatori in partita per gioco |
+| `lobby_users{tier}`, `lobby_admins`, `lobby_users_2fa_enabled{role}` | utenti registrati, amministratori, quanti hanno la 2FA |
+| `lobby_login_attempts_total{result}` | login con password: `ok`, `need_2fa`, `failed`, `locked` |
+| `lobby_2fa_attempts_total{result}` | secondo passaggio: `ok`, `recovery_code`, `failed`, `locked`, `expired` |
+| `lobby_auth_events_total{event}` | gli eventi della tabella `auth_events` (registrazioni, blocchi, 2FA attivata/disattivata, accensioni dalla Sala macchine) |
+| `lobby_game_auth_checks_total{game,result}`, `lobby_game_launches_total{game}` | controllo del pass sui giochi esterni (`allowed`, `anonymous`, `denied`), pulsante GIOCA |
+| `lobby_game_runs_total{game,phase}`, `lobby_game_run_duration_seconds` | partite iniziate, concluse, con punteggio respinto; durata |
+| `lobby_http_request_duration_seconds{method,route,status}` | latenza per rotta (il percorso della rotta, mai l'URL reale) |
+| `process_*`, `nodejs_*` | CPU, memoria, event loop e GC di Node |
+| `pg_*`, `redis_*` | PostgreSQL e Redis (postgres-exporter e redis-exporter) |
+
+Sicurezza: le metriche sono servite da un server HTTP separato sulla porta 9464, che **non** passa da nginx né da
+Traefik, sta solo sulla rete interna `edge-metrics` (condivisa con Prometheus) e risponde solo con il token
+`METRICS_TOKEN` (copiato da `edge-stack/secrets/lobby_metrics_token`, confronto a tempo costante); senza token il
+server delle metriche non parte. Solo aggregati: nessun username, IP o id utente nelle etichette.
+postgres-exporter usa l'utente `metrics` con il solo ruolo `pg_monitor` (statistiche, nessuna tabella); redis-exporter
+usa l'utente Redis `metrics`, che può eseguire solo `INFO`, `PING` e pochi comandi di diagnostica e non vede alcuna chiave.
+Nessuna porta pubblicata, immagini a versione fissata, read-only, `cap_drop: ALL`, limiti di CPU/RAM.
+
 ## Portainer (gestione dei container)
 
 Lo stack include **Portainer CE 2.45.4 LTS** (versione fissata) per vedere e gestire i container dal browser:
@@ -235,6 +267,7 @@ Variabili opzionali in `.env`: `SHOGUN_PROXY_PORT` (default 8444), `SHOGUN_UPSTR
 ```
 docker-compose.yml        stack: proxy, app, db, redis (HTTPS self-signed, rete locale)
 docker-compose.traefik.yml override per stare dietro l'edge stack (Traefik)
+docker-compose.monitoring.yml metriche per il monitoring dell'edge stack (--with-monitoring)
 orchestrator/              orchestratore interno + guardia del socket Docker
 nginx/nginx.conf          impostazioni globali, rate limiting, hardening
 nginx/lobby-locations.conf regole comuni di proxy verso l'app
@@ -247,6 +280,7 @@ app/
   src/security.js         header, CSRF, rate limiter, semaforo argon2
   src/auth.js             registrazione, login, logout, middleware
   src/stats.js            cache Redis: presenze, classifiche, game server, statistiche
+  src/metrics.js          metriche Prometheus (server separato con token, porta 9464)
   src/db.js               pool PostgreSQL e schema
   src/games.js            catalogo dei giochi
   src/cli/set-tier.js     promozione guest/premium

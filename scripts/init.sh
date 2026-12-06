@@ -67,6 +67,8 @@ ensure ORCH_TOKEN "$(rand 48)"     # lobby -> orchestratore
 ensure GUARD_TOKEN "$(rand 48)"    # orchestratore -> guardia del socket Docker
 ensure TOTP_KEY "$(rand 48)"      # cifra i segreti della verifica in due passaggi (non cambiarla: le 2FA attive smetterebbero di funzionare)
 ensure REQUIRE_2FA admin            # 2FA obbligatoria: off | admin | all
+ensure PG_METRICS_PASSWORD "$(rand 40)"      # utente PostgreSQL "metrics" (solo pg_monitor) per il monitoring
+ensure REDIS_METRICS_PASSWORD "$(rand 40)"   # utente Redis "metrics" (solo INFO e diagnostica) per il monitoring
 # gruppo proprietario del socket Docker: la guardia gira non-root con questo gruppo aggiuntivo
 DOCKER_GID=$(stat -c %g /var/run/docker.sock 2>/dev/null || stat -f %g /var/run/docker.sock 2>/dev/null || echo "")
 if [ -n "$DOCKER_GID" ]; then

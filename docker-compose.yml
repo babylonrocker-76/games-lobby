@@ -137,6 +137,24 @@ services:
       - --rename-command
       - DEBUG
       - ""
+      # utente "metrics" per lo stack di monitoring (redis-exporter): solo INFO e letture di diagnostica,
+      # nessun accesso alle chiavi (sessioni, classifiche) ne' ai canali
+      - --user
+      - metrics
+      - "on"
+      - ">${REDIS_METRICS_PASSWORD:?esegui scripts/init.sh}"
+      - resetkeys
+      - resetchannels
+      - -@all
+      - +info
+      - +ping
+      - +client|setname
+      - +client|info
+      - +slowlog|get
+      - +slowlog|len
+      - +latency|latest
+      - +dbsize
+      - +select
     volumes:
       - redis-data:/data
     networks: [backend]

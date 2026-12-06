@@ -8,6 +8,7 @@ import { verifyCode, mustSetup } from './twofa.js';
 import { config } from './config.js';
 import { withHashSlot, issueCsrfToken } from './security.js';
 import { getUserCached, touchPresence, removePresence } from './stats.js';
+import { countLogin, count2fa, countAuthEvent } from './metrics.js';
 
 // Parametri argon2id raccomandati da OWASP (m=19 MiB, t=2, p=1)
 const ARGON_OPTS = { type: argon2.argon2id, memoryCost: 19456, timeCost: 2, parallelism: 1 };
@@ -48,6 +49,7 @@ function passwordProblems(username, password) {
 }
 
 export async function logEvent(userId, event, ip) {
+  countAuthEvent(event);
   try {
     await q('INSERT INTO auth_events (user_id, event, ip) VALUES ($1, $2, $3)', [userId, event, ip || null]);
   } catch (e) {
@@ -97,6 +99,7 @@ export async function login(req, res) {
   const failKey = `auth:fail:${lower}`;
 
   if (await redis.exists(lockKey)) {
+    countLogin('locked');
     return res.status(429).json({ error: 'Troppi tentativi falliti: account bloccato temporaneamente.' });
   }
 
@@ -119,6 +122,7 @@ export async function login(req, res) {
       if (user) await logEvent(user.id, 'account_locked', req.ip);
     }
     if (user) await logEvent(user.id, 'login_failed', req.ip);
+    countLogin('failed');
     return res.status(401).json({ error: 'Credenziali non valide.' });
   }
 
@@ -133,10 +137,12 @@ export async function login(req, res) {
     req.session.pending2fa = { uid: Number(user.id), at: Date.now(), ua: String(req.get('user-agent') || '').slice(0, 200) };
     await save(req);
     await logEvent(user.id, 'login_password_ok', req.ip);
+    countLogin('need_2fa');
     return res.json({ ok: true, need2fa: true });
   }
   await q('UPDATE users SET last_login_at = now() WHERE id = $1', [user.id]);
   await logEvent(user.id, 'login', req.ip);
+  countLogin('ok');
   await startSession(req, res, user);
   return res.json({ ok: true, user: publicUser(user), redirect: '/lobby' });
 }
@@ -151,6 +157,7 @@ export async function verify2fa(req, res) {
   const ua = String(req.get('user-agent') || '').slice(0, 200);
   if (!p || Date.now() - p.at > 5 * 60_000 || p.ua !== ua) {
     if (p) await destroy(req);
+    count2fa('expired');
     return res.status(401).json({ error: 'Login scaduto: inserisci di nuovo username e password.', restart: true });
   }
   const { rows } = await q('SELECT id, username, tier FROM users WHERE id = $1', [p.uid]);
@@ -159,6 +166,7 @@ export async function verify2fa(req, res) {
   const lower = user.username.toLowerCase();
   if (await redis.exists(`auth:lock:${lower}`)) {
     await destroy(req);
+    count2fa('locked');
     return res.status(429).json({ error: 'Troppi tentativi falliti: account bloccato temporaneamente.', restart: true });
   }
   const r = await verifyCode(user.id, parsed.data.code);
@@ -172,13 +180,16 @@ export async function verify2fa(req, res) {
       await redis.del(failKey);
       await logEvent(user.id, 'account_locked', req.ip);
       await destroy(req);
+      count2fa('locked');
       return res.status(429).json({ error: 'Troppi codici sbagliati: account bloccato temporaneamente.', restart: true });
     }
+    count2fa('failed');
     return res.status(401).json({ error: 'Codice non valido.' });
   }
   await redis.del(`auth:2fafail:${user.id}`);
   await q('UPDATE users SET last_login_at = now() WHERE id = $1', [user.id]);
   await logEvent(user.id, r.usedRecovery ? 'login_recovery_code' : 'login_2fa', req.ip);
+  count2fa(r.usedRecovery ? 'recovery_code' : 'ok');
   await startSession(req, res, user);
   return res.json({ ok: true, user: publicUser(user), redirect: '/lobby', usedRecovery: r.usedRecovery });
 }

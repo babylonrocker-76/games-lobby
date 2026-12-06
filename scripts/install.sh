@@ -26,11 +26,16 @@
 #   --domain NOME    pubblica la lobby su Internet dietro l'edge stack (Traefik), es. lobby.babylonrocker.eu
 #                    (l'edge stack deve essere gia' installato: repo babylonrocker-76/edge-stack)
 #   --no-traefik     torna alla modalita' LAN (HTTPS self-signed su :8443, Portainer della lobby su :9443)
+#   --with-monitoring    collega la lobby al monitoring dell'edge stack (Prometheus/Grafana): metriche
+#                        dell'app, di PostgreSQL e di Redis (l'edge stack deve avere --monitoring on)
+#   --without-monitoring scollega la lobby dal monitoring
+#   --edge-dir DIR   cartella dell'edge stack (default: ../edge-stack accanto alla lobby)
 # =============================================================================
 set -euo pipefail
 
 REPO="git@github.com:babylonrocker-76/games-lobby.git"
 DIR=""; HOST=""; RESET=0; YES=0; ADMIN=""; PREMIUM=""; SHOGUN=""; SPACEX=""; CONTINENTE=""; LABIRINTO=""; TRAEFIK=""; DOMAIN=""
+MONITORING=""; EDGE_DIR=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -51,7 +56,10 @@ while [ $# -gt 0 ]; do
     --without-labirinto) LABIRINTO=off; shift ;;
     --domain) TRAEFIK=on; DOMAIN="$2"; shift 2 ;;
     --no-traefik) TRAEFIK=off; shift ;;
-    -h|--help) sed -n '2,29p' "$0"; exit 0 ;;
+    --with-monitoring) MONITORING=on; shift ;;
+    --without-monitoring) MONITORING=off; shift ;;
+    --edge-dir) EDGE_DIR="$2"; shift 2 ;;
+    -h|--help) sed -n '2,33p' "$0"; exit 0 ;;
     *) echo "Opzione sconosciuta: $1 (usa --help)"; exit 2 ;;
   esac
 done
@@ -112,6 +120,8 @@ setenv() { sed -i.bak "/^$1=/d" .env && rm -f .env.bak; [ -z "$2" ] || echo "$1=
 CUR=$(grep -E '^COMPOSE_FILE=' .env | cut -d= -f2- || true)
 case "$CUR" in *traefik*) TRAEFIK_ON=on ;; *) TRAEFIK_ON=off ;; esac
 case "$CUR" in *shogun*)  SHOGUN_ON=on ;;  *) SHOGUN_ON=off ;; esac
+case "$CUR" in *monitoring*) MONITORING_ON=on ;; *) MONITORING_ON=off ;; esac
+[ -z "$MONITORING" ] || MONITORING_ON="$MONITORING"
 grep -qE '^SHOGUN_URL=.+' .env && SHOGUN_ON=on
 grep -qE '^DOMINIO_PROFONDO_URL=.+' .env && SPACEX_ON=on || SPACEX_ON=off
 [ -z "$SPACEX" ] || SPACEX_ON="$SPACEX"
@@ -147,6 +157,21 @@ if [ "$TRAEFIK_ON" = on ]; then
 elif [ "$SHOGUN_ON" = on ]; then
   FILES="$FILES:docker-compose.shogun.yml"
 fi
+# monitoring dell'edge stack: rete "edge-metrics" e token delle metriche creati dall'edge stack
+if [ "$MONITORING_ON" = on ]; then
+  EDGE_DIR="${EDGE_DIR:-$(cd .. && pwd)/edge-stack}"
+  TOKEN_FILE="$EDGE_DIR/secrets/lobby_metrics_token"
+  [ -s "$TOKEN_FILE" ] || die "non trovo $TOKEN_FILE: installa prima l'edge stack con --monitoring on (o indica --edge-dir)"
+  MNET=$(grep -E '^METRICS_NETWORK=' .env | cut -d= -f2- || true); MNET="${MNET:-edge-metrics}"
+  docker network inspect "$MNET" >/dev/null 2>&1 \
+    || die "la rete docker '$MNET' non esiste: nell'edge stack lancia ./scripts/install.sh --monitoring on"
+  TOKEN=$(cat "$TOKEN_FILE")
+  [[ "$TOKEN" =~ ^[A-Za-z0-9]{32,}$ ]] || die "token delle metriche non valido in $TOKEN_FILE"
+  setenv METRICS_TOKEN "$TOKEN"
+  FILES="$FILES:docker-compose.monitoring.yml"
+else
+  setenv METRICS_TOKEN ""
+fi
 if [ "$FILES" = docker-compose.yml ]; then setenv COMPOSE_FILE ""; else setenv COMPOSE_FILE "$FILES"; fi
 [ "$CUR" = "$(grep -E '^COMPOSE_FILE=' .env | cut -d= -f2- || true)" ] || say "Configurazione compose: $FILES"
 if [ "$TRAEFIK_ON" = on ]; then
@@ -174,6 +199,22 @@ if [ "$ok" != 1 ]; then
   die "la lobby non e' partita (log qui sopra). Se vedi 'PASSWORD RIFIUTATA': rilancia con --reset"
 fi
 docker compose up -d >/dev/null 2>&1 || true   # avvia eventuali servizi saltati in attesa dell'app
+
+# utente PostgreSQL di sola osservazione per postgres-exporter (idempotente; la password arriva da stdin)
+if [ "$MONITORING_ON" = on ]; then
+  PGU=$(grep -E '^POSTGRES_USER=' .env | cut -d= -f2-); PGD=$(grep -E '^POSTGRES_DB=' .env | cut -d= -f2-)
+  PGM=$(grep -E '^PG_METRICS_PASSWORD=' .env | cut -d= -f2-)
+  [[ "$PGM" =~ ^[A-Za-z0-9]+$ ]] || die "PG_METRICS_PASSWORD non valida in .env"
+  if printf '%s\n' \
+      "DO \$\$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'metrics') THEN CREATE ROLE metrics; END IF; END \$\$;" \
+      "ALTER ROLE metrics WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION CONNECTION LIMIT 3 PASSWORD '$PGM';" \
+      "GRANT pg_monitor TO metrics;" \
+      | docker compose exec -T db psql -q -v ON_ERROR_STOP=1 -U "${PGU:-arcade}" -d "${PGD:-arcade}" >/dev/null; then
+    echo "   [ok] utente PostgreSQL 'metrics' (sola lettura delle statistiche) pronto"
+  else
+    echo "   [!] non riesco a creare l'utente PostgreSQL 'metrics': le metriche del database mancheranno"
+  fi
+fi
 docker compose ps
 
 # ---- 5. ruoli opzionali -----------------------------------------------------
@@ -199,6 +240,7 @@ if [ "$TRAEFIK_ON" = on ]; then
   if [ "$SPACEX_ON" = on ]; then echo "  Spacex:     https://spacex.${LD#*.}   (avvialo con edge-stack/scripts/app.sh spacex up)"; fi
   if [ "$CONTINENTE_ON" = on ]; then echo "  Terre Perdute: https://continente-perduto.${LD#*.}   (avvialo con edge-stack/scripts/app.sh continente-perduto up)"; fi
   if [ "$LABIRINTO_ON" = on ]; then echo "  Labirinto:  https://labirinto.${LD#*.}   (avvialo con edge-stack/scripts/app.sh labirinto up)"; fi
+  if [ "$MONITORING_ON" = on ]; then echo "  Monitoring: metriche di lobby, PostgreSQL e Redis in Grafana (https://grafana.${LD#*.}, dashboard \"Lobby e giochi\")"; fi
 else
   echo "  Lobby:      https://${LH:-localhost}:${HP:-8443}"
   echo "  Portainer:  https://${LH:-localhost}:${PP:-9443}   utente: admin"

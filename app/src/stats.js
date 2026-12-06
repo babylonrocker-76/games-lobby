@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import { redis } from './redis.js';
 import { q } from './db.js';
 import { GAMES, GAME_IDS, PLAYABLE_IDS, externalLaunch } from './games.js';
+import { countRun, observeRunDuration } from './metrics.js';
 
 const ONLINE_WINDOW_MS = 120_000;   // utente "online" se attivo negli ultimi 2 minuti
 const PLAYING_WINDOW_MS = 90_000;   // giocatore "in partita" se ha mandato heartbeat negli ultimi 90s
@@ -84,6 +85,7 @@ export async function startRun(user, gameId) {
     .expire(K.run(runId), RUN_TTL_S)
     .zAdd(K.playing(gameId), { score: Date.now(), value: String(user.id) })
     .exec();
+  countRun(gameId, 'started');
   return runId;
 }
 
@@ -106,6 +108,7 @@ export async function finishRun(user, gameId, runId, score) {
   const durationMs = Date.now() - Number(run.startedAt);
   const maxPlausible = game.basePoints + Math.ceil((durationMs / 1000) * game.maxPointsPerSecond);
   if (score > maxPlausible) {
+    countRun(gameId, 'rejected');
     await q("INSERT INTO auth_events (user_id, event) VALUES ($1, 'score_rejected')", [user.id]);
     const err = new Error('Punteggio non plausibile: rifiutato.');
     err.status = 422;
@@ -115,6 +118,8 @@ export async function finishRun(user, gameId, runId, score) {
   await q('INSERT INTO scores (user_id, game_id, score, duration_ms) VALUES ($1, $2, $3, $4)', [
     user.id, gameId, score, Math.min(durationMs, 2_147_483_647),
   ]);
+  countRun(gameId, 'finished');
+  observeRunDuration(gameId, durationMs);
 
   await redis
     .multi()
@@ -182,6 +187,29 @@ async function publishServerStatus() {
 export function startServerMonitor() {
   publishServerStatus().catch((e) => console.error('[monitor]', e.message));
   return setInterval(() => publishServerStatus().catch((e) => console.error('[monitor]', e.message)), 5_000);
+}
+
+// --------------------- aggregati per le metriche (metrics.js) ----------------
+// Sola lettura: a differenza di onlineCount() non ripulisce i set (nessuna scrittura da /metrics).
+export async function metricsSnapshot() {
+  const now = Date.now();
+  const online = await redis.zCount(K.online, now - ONLINE_WINDOW_MS, '+inf');
+  const playing = {};
+  const plays = {};
+  for (const g of GAME_IDS) {
+    playing[g] = await redis.zCount(K.playing(g), now - PLAYING_WINDOW_MS, '+inf');
+    plays[g] = Number((await redis.get(K.plays(g))) || 0);
+  }
+  const { rows } = await q(`SELECT tier, is_admin, totp_enabled, COUNT(*)::int AS n FROM users GROUP BY 1, 2, 3`);
+  const usersByTier = { guest: 0, premium: 0 };
+  const twofa = { admin: 0, user: 0 };
+  let admins = 0;
+  for (const r of rows) {
+    usersByTier[r.tier] = (usersByTier[r.tier] || 0) + r.n;
+    if (r.is_admin) admins += r.n;
+    if (r.totp_enabled) twofa[r.is_admin ? 'admin' : 'user'] += r.n;
+  }
+  return { online, playing, plays, usersByTier, twofa, admins };
 }
 
 // ------------------------------ stats lobby ---------------------------------
