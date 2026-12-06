@@ -27,7 +27,7 @@ import { invalidateUser } from './stats.js';
 import { listServers, serverAction } from './orchestrator.js';
 import { q } from './db.js';
 import {
-  lobbyStats, leaderboard, startRun, finishRun, heartbeat, getPersonalBests, warmUpCache, startServerMonitor,
+  lobbyStats, leaderboard, startRun, finishRun, heartbeat, touchExternalPlay, getPersonalBests, warmUpCache, startServerMonitor,
 } from './stats.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -145,6 +145,8 @@ app.get('/auth-check/:gameId', async (req, res) => {
     return redirect ? res.redirect(302, `${origin}/lobby?locked=${encodeURIComponent(game.id)}`) : res.sendStatus(403);
   }
   countAuthCheck(game.id, 'allowed');
+  // il gioco esterno non manda heartbeat: ogni richiesta autorizzata conta come "sta giocando"
+  touchExternalPlay(user.id, game.id).catch(() => {});
   return res.sendStatus(204);
 });
 
