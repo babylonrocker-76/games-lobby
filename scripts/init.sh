@@ -110,8 +110,11 @@ if [ ! -s secrets/portainer_db_key ]; then
   echo "[ok] chiave di cifratura del database di Portainer creata"
 fi
 
-echo
-echo "Avvia con:  docker compose up -d --build"
-echo "Poi apri:   https://${LOBBY_HOST}:$(grep -E '^HTTPS_PORT=' .env | cut -d= -f2- || echo 8443)"
-PP=$(grep -E '^PORTAINER_PORT=' .env | cut -d= -f2- || true)
-echo "Portainer:  https://${LOBBY_HOST}:${PP:-9443}  (utente admin, password: cat secrets/portainer_admin_password)"
+# dietro Traefik (install.sh --domain) gli indirizzi giusti li stampa install.sh alla fine
+if ! grep -qE '^COMPOSE_FILE=.*traefik' .env; then
+  echo
+  echo "Avvia con:  docker compose up -d --build"
+  echo "Poi apri:   https://${LOBBY_HOST}:$(grep -E '^HTTPS_PORT=' .env | cut -d= -f2- || echo 8443)"
+  PP=$(grep -E '^PORTAINER_PORT=' .env | cut -d= -f2- || true)
+  echo "Portainer:  https://${LOBBY_HOST}:${PP:-9443}  (utente admin, password: cat secrets/portainer_admin_password)"
+fi
