@@ -151,6 +151,9 @@ gauge('lobby_players_in_game', 'Giocatori in partita per gioco (heartbeat negli 
 gauge('lobby_users', 'Utenti registrati per profilo', ['tier'], (s, g) => {
   for (const [tier, n] of Object.entries(s.usersByTier)) g.set({ tier }, n);
 });
+gauge('lobby_users_by_role', 'Utenti registrati per ruolo nella lobby (admin vince su premium/guest)', ['role'], (s, g) => {
+  for (const [role, n] of Object.entries(s.usersByRole)) g.set({ role }, n);
+});
 gauge('lobby_users_2fa_enabled', 'Utenti con la verifica in due passaggi attiva', ['role'], (s, g) => {
   g.set({ role: 'admin' }, s.twofa.admin);
   g.set({ role: 'utente' }, s.twofa.user);

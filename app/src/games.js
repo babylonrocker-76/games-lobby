@@ -150,13 +150,28 @@ export function isPlayable(game) {
   return !game.status;
 }
 
+// Ruolo mostrato nella lobby: l'amministratore vince sul profilo (premium/guest)
+export function userRole(user) {
+  if (user?.isAdmin === true) return 'admin';
+  return user?.tier === 'premium' ? 'premium' : 'guest';
+}
+
+// admin e premium aprono anche i cabinati premium
+export function hasPremiumAccess(user) {
+  return userRole(user) !== 'guest';
+}
+
+function tierAllows(user, game) {
+  return game.tier === 'guest' || hasPremiumAccess(user);
+}
+
 // un utente puo' aprire il gioco esterno?
 export function canLaunch(user, game) {
-  return Boolean(externalLaunch(game)) && (game.tier === 'guest' || user.tier === 'premium');
+  return Boolean(externalLaunch(game)) && tierAllows(user, game);
 }
 
 export function canPlay(user, game) {
-  return isPlayable(game) && (game.tier === 'guest' || user.tier === 'premium');
+  return isPlayable(game) && tierAllows(user, game);
 }
 
 // Vista pubblica del catalogo (niente parametri anti-cheat)

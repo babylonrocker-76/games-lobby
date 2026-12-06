@@ -4,7 +4,7 @@ Lobby web in stile sala giochi anni 80, accessibile dal browser e completamente 
 
 - **Home page arcade**: tramonto synthwave, griglia al neon animata, cabinati, effetto CRT e il pulsante **INSERT COIN**.
 - **Musica lo-fi anni 80 originale**, sintetizzata dal vivo nel browser con la Web Audio API (pad detunati, basso, drum machine, arpeggio con delay, wow & flutter da nastro, crepitio di vinile). Non usa file audio né brani esistenti.
-- **Login e registrazione** con profili **GUEST** o **PREMIUM**.
+- **Login e registrazione** con profili **GUEST** o **PREMIUM**; in lobby il badge mostra **ADMIN**, **PREMIUM** o **GUEST** (l'admin vince sul profilo).
 - **Lobby** con una sezione per ogni gioco: anteprima animata, stato del game server, giocatori in partita, classifica e record personale, tutto aggiornato in tempo reale.
 - **3 giochi demo originali**: STAR CATCHER, SYNTH RUNNER e ORBIT GUARD (solo PREMIUM).
 - **Schede dei giochi in arrivo**: DOMINIO PROFONDO e SHOGUN, con immagine, descrizione, caratteristiche e stato "IN ARRIVO". Non sono ancora giocabili dalla lobby: la modalità di gioco verrà definita in seguito.
@@ -155,7 +155,7 @@ Shogun, Dominio Profondo, Terre Perdute e Labirinto Maledetto, che dietro Traefi
 
 ### Promuovere un giocatore a PREMIUM o AMMINISTRATORE
 
-Sono due cose indipendenti: **premium** sblocca i cabinati riservati, **admin** mostra in lobby il pannello SALA MACCHINE (accendere/spegnere i server dei giochi). Un utente può essere admin e guest insieme. Il cambio ha effetto al primo ricaricamento della lobby, senza rifare il login.
+Sono due cose indipendenti: **premium** sblocca i cabinati riservati, **admin** mostra in lobby il pannello SALA MACCHINE (accendere/spegnere i server dei giochi). Nella lobby il badge accanto al nome mostra un solo ruolo: **ADMIN** se l'utente e' amministratore (qualunque sia il profilo), altrimenti **PREMIUM** o **GUEST**. Un admin apre anche i cabinati premium. Il cambio ha effetto al primo ricaricamento della lobby, senza rifare il login.
 
 ```bash
 docker compose exec app node src/cli/set-tier.js <username> premium   # oppure guest
@@ -176,7 +176,7 @@ In Grafana (`https://grafana.babylonrocker.eu`, dashboard **Lobby e giochi** e *
 | Metrica | Cosa misura |
 |---|---|
 | `lobby_users_online`, `lobby_players_in_game{game}` | utenti attivi negli ultimi 2 minuti, giocatori in partita per gioco |
-| `lobby_users{tier}`, `lobby_admins`, `lobby_users_2fa_enabled{role}` | utenti registrati, amministratori, quanti hanno la 2FA |
+| `lobby_users{tier}`, `lobby_users_by_role{role}`, `lobby_admins`, `lobby_users_2fa_enabled{role}` | utenti registrati, amministratori, quanti hanno la 2FA |
 | `lobby_login_attempts_total{result}` | login con password: `ok`, `need_2fa`, `failed`, `locked` |
 | `lobby_2fa_attempts_total{result}` | secondo passaggio: `ok`, `recovery_code`, `failed`, `locked`, `expired` |
 | `lobby_auth_events_total{event}` | gli eventi della tabella `auth_events` (registrazioni, blocchi, 2FA attivata/disattivata, accensioni dalla Sala macchine) |
