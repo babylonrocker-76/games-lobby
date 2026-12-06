@@ -116,6 +116,7 @@ button { font-family: inherit; cursor: pointer; }
 .avatar { width: 34px; height: 34px; border-radius: 4px; display: grid; place-items: center; background: var(--cyan); color: var(--bg); font-size: 1rem; box-shadow: 0 0 10px var(--cyan); }
 .tier { font-size: .55rem; padding: .25rem .45rem; border-radius: 3px; border: 1px solid; }
 .tier.guest { color: var(--cyan); border-color: var(--cyan); }
+.tier.admin { color: var(--bg); background: linear-gradient(90deg, var(--pink), var(--red)); border-color: var(--pink); box-shadow: 0 0 10px var(--pink); }
 .tier.premium { color: var(--bg); background: linear-gradient(90deg, var(--yellow), var(--orange)); border-color: var(--yellow); box-shadow: 0 0 10px var(--orange); }
 
 .lobby-main { max-width: 1240px; margin: 0 auto; padding: 1.5rem 1rem 3rem; }

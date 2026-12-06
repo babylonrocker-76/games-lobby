@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { config } from './config.js';
 import { migrate, pool } from './db.js';
 import { redis, connectRedis } from './redis.js';
-import { GAMES, GAME_IDS, canPlay, canLaunch, isPlayable, publicGame, externalLaunch } from './games.js';
+import { GAMES, GAME_IDS, canPlay, canLaunch, isPlayable, userRole, publicGame, externalLaunch } from './games.js';
 import { issuePass, userIdFromPass, passDomain } from './gamepass.js';
 import { getUserCached, metricsSnapshot } from './stats.js';
 import {
@@ -226,7 +226,7 @@ api.post('/2fa/disable', requireAuthApi, twofaLimiter, async (req, res) => {
 
 api.get('/session', async (req, res) => {
   const user = await optionalUser(req);
-  res.json({ authenticated: Boolean(user), user: user ? { username: user.username, tier: user.tier } : null });
+  res.json({ authenticated: Boolean(user), user: user ? { username: user.username, tier: user.tier, role: userRole(user) } : null });
 });
 
 api.get('/games', (_req, res) => res.json({ games: GAME_IDS.map((id) => publicGame(GAMES[id])) }));
@@ -240,7 +240,7 @@ api.get('/stats/public', async (_req, res) => {
 api.get('/me', requireAuthApi, async (req, res) => {
   const bests = await getPersonalBests(req.user.id);
   res.json({
-    user: { username: req.user.username, tier: req.user.tier, isAdmin: req.user.isAdmin === true, createdAt: req.user.createdAt },
+    user: { username: req.user.username, tier: req.user.tier, role: userRole(req.user), isAdmin: req.user.isAdmin === true, createdAt: req.user.createdAt },
     twofa: { enabled: req.user.totpEnabled === true, required: twofa.isRequiredFor(req.user), mustSetup: twofa.mustSetup(req.user) },
     bests,
   });

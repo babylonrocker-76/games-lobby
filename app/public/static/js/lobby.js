@@ -37,11 +37,16 @@ function renderBoard(ol, rows) {
   }
 }
 
+// admin > premium > guest (l'admin vince sul profilo)
+const ROLE_LABEL = { admin: '\u2605 ADMIN', premium: 'PREMIUM', guest: 'GUEST' };
+const userRole = () => me.user.role || (me.user.isAdmin ? 'admin' : me.user.tier === 'premium' ? 'premium' : 'guest');
+const hasPremiumAccess = () => userRole() !== 'guest';
+
 const isSoon = (game) => game.status === 'coming-soon';
 
 function buildSection(game) {
   if (isSoon(game) || game.status === 'external') return buildSoonSection(game);
-  const locked = game.tier === 'premium' && me.user.tier !== 'premium';
+  const locked = game.tier === 'premium' && !hasPremiumAccess();
   const section = el('section', { class: 'game-section', id: `game-${game.id}`, 'aria-labelledby': `title-${game.id}` });
   section.style.setProperty('--c', game.color);
 
@@ -81,7 +86,7 @@ function launchButton(game) {
   if (game.status !== 'external') {
     return el('button', { class: 'play-btn locked', type: 'button', disabled: 'disabled', text: '\u23F3 PROSSIMAMENTE' });
   }
-  if (game.tier === 'premium' && me.user.tier !== 'premium') {
+  if (game.tier === 'premium' && !hasPremiumAccess()) {
     return el('button', { class: 'play-btn locked', type: 'button', disabled: 'disabled', text: '\uD83D\uDD12 SOLO PREMIUM' });
   }
   // sottodominio (o /launch/<id> per i giochi protetti dal pass) oppure porta dedicata del proxy (LAN)
@@ -237,8 +242,10 @@ async function main() {
   $('player-name').textContent = me.user.username;
   $('avatar').textContent = me.user.username.charAt(0).toUpperCase();
   const tier = $('player-tier');
-  tier.textContent = me.user.tier.toUpperCase();
-  tier.className = `tier ${me.user.tier === 'premium' ? 'premium' : 'guest'}`;
+  const role = userRole();
+  tier.textContent = ROLE_LABEL[role];
+  tier.className = `tier ${role}`;
+  if (role === 'admin') tier.title = `Amministratore (profilo ${me.user.tier.toUpperCase()})`;
 
   // 2FA obbligatoria ancora da attivare: solo il pannello sicurezza, poi si ricarica la lobby
   if (me.twofa?.mustSetup) {

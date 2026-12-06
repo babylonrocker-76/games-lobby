@@ -224,14 +224,16 @@ export async function metricsSnapshot() {
   }
   const { rows } = await q(`SELECT tier, is_admin, totp_enabled, COUNT(*)::int AS n FROM users GROUP BY 1, 2, 3`);
   const usersByTier = { guest: 0, premium: 0 };
+  const usersByRole = { admin: 0, premium: 0, guest: 0 };
   const twofa = { admin: 0, user: 0 };
   let admins = 0;
   for (const r of rows) {
     usersByTier[r.tier] = (usersByTier[r.tier] || 0) + r.n;
     if (r.is_admin) admins += r.n;
+    usersByRole[r.is_admin ? 'admin' : r.tier === 'premium' ? 'premium' : 'guest'] += r.n;
     if (r.totp_enabled) twofa[r.is_admin ? 'admin' : 'user'] += r.n;
   }
-  return { online, playing, plays, usersByTier, twofa, admins };
+  return { online, playing, plays, usersByTier, usersByRole, twofa, admins };
 }
 
 // ------------------------------ stats lobby ---------------------------------
