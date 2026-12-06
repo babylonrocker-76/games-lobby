@@ -1,10 +1,18 @@
 import { initSecurityPanel } from './security-panel.js';
 import { api, el, toast, fmt, initCsrf } from './common.js';
-import { bindMusicToggle } from './music.js?v=4';
+import { bindMusicToggle, pauseForGame } from './music.js?v=5';
 import { GAME_MODULES } from './games/index.js';
 
 const $ = (id) => document.getElementById(id);
 bindMusicToggle($('music-toggle'));
+
+// GIOCA: la musica della lobby sfuma per lasciare spazio a quella del gioco.
+// I giochi esterni si aprono in un'altra scheda: la musica riprende al ritorno qui.
+document.addEventListener('click', (e) => {
+  const a = e.target.closest?.('a.play-btn');
+  if (!a || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+  pauseForGame({ untilReturn: a.target === '_blank' });
+});
 
 let me = null;
 let games = [];

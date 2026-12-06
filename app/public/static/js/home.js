@@ -1,5 +1,5 @@
 import { api, initCsrf, el } from './common.js';
-import { music, bindMusicToggle, wantsMusic } from './music.js?v=4';
+import { music, bindMusicToggle, wantsMusic } from './music.js?v=5';
 import { startHall } from './hall.js';
 import { GAME_MODULES } from './games/index.js';
 

@@ -476,7 +476,38 @@ export const music = {
   onChange: (fn) => player.onChange(fn),
 };
 
+// ---------------------------------------------------------------------------
+// Pausa per il gioco: quando parte un gioco la musica della lobby sfuma a zero
+// per lasciare spazio all'audio del gioco. La preferenza on/off non cambia e,
+// finche' la pausa e' attiva, la musica non riparte da sola (primo gesto ecc.).
+// ---------------------------------------------------------------------------
+let gamePause = null;   // null = nessuna pausa, altrimenti { resume: bool }
+
+export function pauseForGame({ untilReturn = false } = {}) {
+  // se c'era gia' una pausa, ricorda comunque che la musica andava ripresa
+  const resume = player.isPlaying || Boolean(gamePause?.resume);
+  gamePause = { resume, untilReturn, left: false };
+  if (player.isPlaying) player.stop();
+}
+
+export function resumeAfterGame() {
+  if (!gamePause) return;
+  const { resume } = gamePause;
+  gamePause = null;
+  if (resume && wantsMusic() && !player.isPlaying) player.start();
+}
+
+// giochi che si aprono in un'altra scheda: la musica riprende quando si torna sulla lobby
+document.addEventListener('visibilitychange', () => {
+  if (!gamePause?.untilReturn) return;
+  if (document.hidden) gamePause.left = true;
+  else if (gamePause.left) resumeAfterGame();
+});
+// ritorno con "indietro" da una pagina di gioco (pagina ripresa dalla cache del browser)
+window.addEventListener('pageshow', (e) => { if (e.persisted) resumeAfterGame(); });
+
 export function wantsMusic() {
+  if (gamePause) return false;
   try { return localStorage.getItem(PREF_KEY) !== 'off'; } catch { return true; }
 }
 
@@ -497,7 +528,9 @@ export function bindMusicToggle(button) {
   render(false);
   button.addEventListener('click', (e) => {
     e.stopPropagation();
-    if (music.playing) { music.stop(); savePref(false); } else { music.start(); savePref(true); }
+    if (music.playing) { music.stop(); savePref(false); return; }
+    gamePause = null; // accenderla a mano annulla la pausa per il gioco
+    music.start(); savePref(true);
   });
   const firstGesture = (e) => {
     window.removeEventListener('pointerdown', firstGesture, true);

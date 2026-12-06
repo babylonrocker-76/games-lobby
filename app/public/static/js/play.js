@@ -1,5 +1,5 @@
 import { api, el, fmt, toast, initCsrf } from './common.js';
-import { bindMusicToggle } from './music.js?v=4';
+import { bindMusicToggle, pauseForGame, resumeAfterGame } from './music.js?v=5';
 import { GAME_MODULES } from './games/index.js';
 
 const $ = (id) => document.getElementById(id);
@@ -41,6 +41,7 @@ async function loadBoard() {
 
 async function onGameOver(score) {
   clearInterval(hb);
+  resumeAfterGame();
   const id = runId; runId = null;
   setOverlay('GAME OVER', `PUNTEGGIO ${fmt(score)} - invio in corso...`, 'RIGIOCA');
   startBtn.disabled = true;
@@ -59,10 +60,12 @@ async function onGameOver(score) {
 
 async function startGame() {
   startBtn.disabled = true;
+  pauseForGame(); // durante la partita si sente solo l'audio del gioco
   try {
     const r = await api(`/api/games/${encodeURIComponent(gameId)}/start`, { method: 'POST' });
     runId = r.runId;
   } catch (e) {
+    resumeAfterGame();
     toast(e.message);
     startBtn.disabled = false;
     return;
