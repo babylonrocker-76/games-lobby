@@ -161,7 +161,9 @@ fi
 if [ "$MONITORING_ON" = on ]; then
   EDGE_DIR="${EDGE_DIR:-$(cd .. && pwd)/edge-stack}"
   TOKEN_FILE="$EDGE_DIR/secrets/lobby_metrics_token"
-  [ -s "$TOKEN_FILE" ] || die "non trovo $TOKEN_FILE: installa prima l'edge stack con --monitoring on (o indica --edge-dir)"
+  [ -s "$TOKEN_FILE" ] || die "non trovo $TOKEN_FILE: attiva prima il monitoring nell'edge stack con
+        cd $EDGE_DIR && bash scripts/install.sh --monitoring on
+        e poi rilancia questo comando (se l'edge stack e' altrove: --edge-dir CARTELLA)"
   MNET=$(grep -E '^METRICS_NETWORK=' .env | cut -d= -f2- || true); MNET="${MNET:-edge-metrics}"
   docker network inspect "$MNET" >/dev/null 2>&1 \
     || die "la rete docker '$MNET' non esiste: nell'edge stack lancia ./scripts/install.sh --monitoring on"
