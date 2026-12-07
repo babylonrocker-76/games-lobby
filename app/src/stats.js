@@ -211,6 +211,39 @@ export function startServerMonitor() {
   return setInterval(() => publishServerStatus().catch((e) => console.error('[monitor]', e.message)), 5_000);
 }
 
+// ------------------ giocatori online (pannello amministratore) ---------------
+// Chi e' online e a cosa sta giocando. Sola lettura, come metricsSnapshot().
+export async function onlinePlayers() {
+  const now = Date.now();
+  const seen = new Map(); // id -> ultimo segnale di vita nella lobby
+  for (const r of await redis.zRangeByScoreWithScores(K.online, now - ONLINE_WINDOW_MS, '+inf')) {
+    seen.set(r.value, r.score);
+  }
+  const playing = new Map(); // id -> { gameId, at }
+  for (const g of GAME_IDS) {
+    for (const r of await redis.zRangeByScoreWithScores(K.playing(g), now - playingWindow(g), '+inf')) {
+      const cur = playing.get(r.value);
+      if (!cur || r.score > cur.at) playing.set(r.value, { gameId: g, at: r.score });
+    }
+  }
+  const ids = new Set([...seen.keys(), ...playing.keys()]);
+  const out = [];
+  for (const id of ids) {
+    const u = await getUserCached(Number(id));
+    if (!u) continue;
+    const p = playing.get(id);
+    out.push({
+      username: u.username,
+      role: u.isAdmin ? 'admin' : u.tier === 'premium' ? 'premium' : 'guest',
+      lastSeen: Math.max(seen.get(id) || 0, p?.at || 0),
+      game: p ? { id: p.gameId, title: GAMES[p.gameId].title, external: Boolean(externalLaunch(GAMES[p.gameId])) } : null,
+    });
+  }
+  // prima chi gioca, poi in ordine alfabetico
+  out.sort((a, b) => (Boolean(b.game) - Boolean(a.game)) || a.username.localeCompare(b.username));
+  return out;
+}
+
 // --------------------- aggregati per le metriche (metrics.js) ----------------
 // Sola lettura: a differenza di onlineCount() non ripulisce i set (nessuna scrittura da /metrics).
 export async function metricsSnapshot() {

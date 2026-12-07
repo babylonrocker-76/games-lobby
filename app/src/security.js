@@ -88,6 +88,12 @@ export const scoreLimiter = makeLimiter({
   keyGenerator: (req) => `u${req.session?.userId ?? ipKeyGenerator(req.ip)}`,
 });
 
+// Chat pubblica: al massimo 8 messaggi al minuto per utente (piu' la pausa minima in chat.js)
+export const chatLimiter = makeLimiter({
+  prefix: 'chat', windowMs: 60_000, limit: 8,
+  keyGenerator: (req) => `u${req.session?.userId ?? ipKeyGenerator(req.ip)}`,
+});
+
 // Pannello amministrazione: per utente
 export const adminLimiter = makeLimiter({
   prefix: 'admin', windowMs: 60_000, limit: 60,

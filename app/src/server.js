@@ -17,8 +17,9 @@ import {
 import {
   securityHeaders, permissionsPolicy, noStore, globalLimiter, apiLimiter, loginLimiter,
   registerLimiter, scoreLimiter, adminLimiter, csrfProtection, issueCsrfToken, requireJson,
-  twofaLimiter, twofaSetupLimiter,
+  twofaLimiter, twofaSetupLimiter, chatLimiter,
 } from './security.js';
+import { listMessages, postMessage, deleteMessage, MAX_LEN as CHAT_MAX_LEN } from './chat.js';
 import {
   initAuth, register, login, logout, requireAuthApi, requireAuthPage, optionalUser, verify2fa, checkPassword, logEvent,
 } from './auth.js';
@@ -28,6 +29,7 @@ import { listServers, serverAction } from './orchestrator.js';
 import { q } from './db.js';
 import {
   lobbyStats, leaderboard, startRun, finishRun, heartbeat, touchExternalPlay, getPersonalBests, warmUpCache, startServerMonitor,
+  onlinePlayers,
 } from './stats.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -306,6 +308,32 @@ function requireAdmin(req, res, next) {
   if (req.user?.isAdmin !== true) return res.status(403).json({ error: 'Riservato agli amministratori.' });
   return next();
 }
+
+// ---------------------------- chat pubblica ---------------------------------
+const chatPost = z.strictObject({ text: z.string().max(CHAT_MAX_LEN * 4) });
+const chatId = z.string().regex(/^[A-Za-z0-9_-]{12}$/);
+
+api.get('/chat', requireAuthApi, async (_req, res) => res.json({ messages: await listMessages(), maxLen: CHAT_MAX_LEN }));
+
+api.post('/chat', requireAuthApi, chatLimiter, async (req, res) => {
+  const parsed = chatPost.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Messaggio non valido.' });
+  const r = await postMessage(req.user, userRole(req.user), parsed.data.text);
+  if (r.error) return res.status(r.status).json({ error: r.error });
+  return res.json({ message: r.message });
+});
+
+api.post('/chat/:id/delete', requireAuthApi, requireAdmin, adminLimiter, async (req, res) => {
+  const id = chatId.safeParse(req.params.id);
+  if (!id.success) return res.status(400).json({ error: 'Richiesta non valida.' });
+  const removed = await deleteMessage(id.data);
+  if (removed) await logEvent(req.user.id, 'chat_delete', req.ip);
+  return res.json({ ok: removed });
+});
+
+api.get('/admin/online', requireAuthApi, requireAdmin, adminLimiter, async (_req, res) => {
+  res.json({ players: await onlinePlayers() });
+});
 
 api.get('/admin/servers', requireAuthApi, requireAdmin, adminLimiter, async (_req, res) => {
   res.json({ servers: await listServers() });

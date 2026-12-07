@@ -6,8 +6,8 @@
   <meta name="referrer" content="no-referrer">
   <title>LOBBY - NEON NIGHT ARCADE</title>
   <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/css/arcade.css?v=6">
-  <script type="module" src="/static/js/lobby.js?v=7"></script>
+  <link rel="stylesheet" href="/static/css/arcade.css?v=7">
+  <script type="module" src="/static/js/lobby.js?v=8"></script>
 </head>
 <body class="lobby">
   <div class="crt" aria-hidden="true"></div>
@@ -52,6 +52,22 @@
         <p>Accendi i server dei giochi solo quando servono. Visibile solo agli amministratori.</p>
       </div>
       <div class="servers" id="servers"></div>
+      <h3 class="admin-sub">&#128101; GIOCATORI ONLINE <span id="online-count"></span></h3>
+      <div class="online-list" id="online-list"></div>
+    </section>
+
+    <section class="chat-panel" id="chat-panel" aria-labelledby="chat-title" hidden>
+      <div class="admin-head">
+        <h2 id="chat-title">&#128172; CHAT DELLA SALA</h2>
+        <p>Saluta gli altri giocatori! Sii gentile: i messaggi sono visibili a tutti.</p>
+      </div>
+      <ol class="chat-log" id="chat-log" aria-live="polite"></ol>
+      <form class="chat-form" id="chat-form" autocomplete="off">
+        <label class="sr-only" for="chat-input">Scrivi un messaggio</label>
+        <input id="chat-input" type="text" maxlength="280" placeholder="Scrivi un messaggio..." required>
+        <span class="chat-count" id="chat-count">280</span>
+        <button type="submit" class="srv-btn start">INVIA</button>
+      </form>
     </section>
 
     <div class="games" id="games" aria-live="polite"></div>
