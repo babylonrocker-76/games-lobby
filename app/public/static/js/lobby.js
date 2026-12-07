@@ -232,6 +232,114 @@ async function serverCommand(game, action, btn) {
   }
 }
 
+// ----------------------- giocatori online (solo admin) ----------------------
+const ago = (ts) => {
+  const s = Math.max(0, Math.round((Date.now() - ts) / 1000));
+  return s < 60 ? `${s}s fa` : `${Math.round(s / 60)} min fa`;
+};
+
+async function refreshOnline() {
+  const box = $('online-list');
+  try {
+    const { players } = await api('/api/admin/online');
+    $('online-count').textContent = `(${players.length})`;
+    box.replaceChildren();
+    if (!players.length) { box.append(el('p', { class: 'srv-empty', text: 'Nessun giocatore online.' })); return; }
+    for (const p of players) {
+      box.append(el('div', { class: `op ${p.game ? 'playing' : ''}` },
+        el('span', { class: `tier ${p.role}`, text: ROLE_LABEL[p.role] || p.role.toUpperCase() }),
+        el('span', { class: 'op-name', text: p.username }),
+        el('span', { class: 'op-game', text: p.game ? `▶ ${p.game.title}` : 'IN LOBBY' }),
+        el('span', { class: 'op-seen', text: ago(p.lastSeen) })));
+    }
+  } catch (e) {
+    box.replaceChildren(el('p', { class: 'srv-empty', text: e.message }));
+  }
+}
+
+// ------------------------------ chat pubblica -------------------------------
+let chatLastKey = '';
+const hhmm = (ts) => new Date(ts).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+
+function renderChat(messages) {
+  // ridisegna solo se qualcosa e' cambiato (nuovi messaggi o cancellazioni)
+  const key = messages.map((m) => m.id).join(',');
+  if (key === chatLastKey) return;
+  chatLastKey = key;
+  const log = $('chat-log');
+  // resta in fondo se l'utente era gia' in fondo (non lo sposta mentre rilegge i vecchi messaggi)
+  const atBottom = !log.childElementCount || log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+  log.replaceChildren();
+  if (!messages.length) log.append(el('li', { class: 'empty', text: 'Ancora nessun messaggio: rompi il ghiaccio!' }));
+  for (const m of messages) {
+    const li = el('li', { class: `chat-msg ${m.user === me.user.username ? 'me' : ''}` },
+      el('time', { datetime: new Date(m.ts).toISOString(), text: hhmm(m.ts) }),
+      el('span', { class: `tier ${m.role}`, text: ROLE_LABEL[m.role] || 'GUEST' }),
+      el('b', { class: 'who', text: m.user }),
+      el('span', { class: 'txt', text: m.text }));
+    if (me.user.isAdmin) {
+      const del = el('button', { class: 'chat-del', type: 'button', title: 'Cancella messaggio', text: '✕' });
+      del.addEventListener('click', () => deleteChat(m.id, del));
+      li.append(del);
+    }
+    log.append(li);
+  }
+  if (atBottom) log.scrollTop = log.scrollHeight;
+}
+
+async function refreshChat() {
+  try {
+    const { messages } = await api('/api/chat');
+    renderChat(messages);
+  } catch { /* riprova al prossimo giro */ }
+}
+
+async function deleteChat(id, btn) {
+  btn.disabled = true;
+  try {
+    await api(`/api/chat/${encodeURIComponent(id)}/delete`, { method: 'POST' });
+    await refreshChat();
+  } catch (e) {
+    btn.disabled = false;
+    toast(e.message);
+  }
+}
+
+function initChat() {
+  $('chat-panel').hidden = false;
+  const form = $('chat-form');
+  const input = $('chat-input');
+  const count = $('chat-count');
+  const updateCount = () => {
+    const left = 280 - [...input.value].length;
+    count.textContent = String(left);
+    count.classList.toggle('low', left < 20);
+  };
+  input.addEventListener('input', updateCount);
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const text = input.value.trim();
+    if (!text) return;
+    const btn = form.querySelector('button');
+    btn.disabled = true;
+    try {
+      await api('/api/chat', { method: 'POST', body: { text } });
+      input.value = '';
+      updateCount();
+      chatLastKey = '';
+      await refreshChat();
+      $('chat-log').scrollTop = $('chat-log').scrollHeight;
+    } catch (err) {
+      toast(err.message);
+    } finally {
+      btn.disabled = false;
+      input.focus();
+    }
+  });
+  refreshChat();
+  setInterval(() => { if (!document.hidden) refreshChat(); }, 5_000);
+}
+
 $('logout').addEventListener('click', async () => {
   try { const r = await api('/api/auth/logout', { method: 'POST' }); window.location.assign(r.redirect || '/'); } catch { window.location.assign('/'); }
 });
@@ -266,8 +374,11 @@ async function main() {
   if (me.user.isAdmin) {
     $('admin-panel').hidden = false;
     refreshServers();
+    refreshOnline();
     setInterval(refreshServers, 10_000);
+    setInterval(refreshOnline, 10_000);
   }
+  initChat();
 
   const locked = new URLSearchParams(window.location.search).get('locked');
   if (locked) toast('Questo cabinato e\' riservato ai giocatori PREMIUM.');

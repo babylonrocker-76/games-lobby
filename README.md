@@ -162,6 +162,12 @@ docker compose exec app node src/cli/set-tier.js <username> premium   # oppure g
 docker compose exec app node src/cli/set-admin.js <username> on       # oppure off
 ```
 
+## Chat della sala e giocatori online
+
+Nella lobby c'e' una **chat pubblica**: ogni utente loggato legge e scrive messaggi visibili a tutti, con il badge del suo ruolo. Si aggiorna ogni 5 secondi. Protezioni: massimo 280 caratteri, testo ripulito da caratteri invisibili/di controllo e mostrato sempre come testo (mai HTML), al massimo un messaggio ogni 2 secondi e 8 al minuto per utente. Restano in Redis gli ultimi 100 messaggi (in lobby si vedono gli ultimi 50). Gli **admin** vedono una ✕ accanto a ogni messaggio per cancellarlo (la cancellazione finisce in `auth_events` come `chat_delete`).
+
+Nella SALA MACCHINE l'admin vede anche **GIOCATORI ONLINE**: chi e' in lobby o sta giocando, con ruolo, gioco in corso e ultimo segnale. Usa la stessa presenza delle statistiche: lobby negli ultimi 2 minuti, giochi interni con heartbeat negli ultimi 90 secondi, giochi esterni (Shogun) con una richiesta negli ultimi 10 minuti.
+
 ## Monitoring (Grafana dell'edge stack)
 
 Con il modulo di monitoring dell'[edge stack](https://github.com/babylonrocker-76/edge-stack) attivo
@@ -308,3 +314,4 @@ app/
 | `gameserver:<id>` | stato del cabinato/game server (status, giocatori, capacità, tick, uptime) |
 | `cache:lobby:stats`, `cache:user:*`, `cache:bests:*` | cache delle statistiche e dei profili |
 | `run:<id>` | partite in corso (monouso, TTL 1 ora) |
+| `chat:messages`, `chat:cooldown:<id>` | ultimi 100 messaggi della chat, pausa anti-spam per utente |
