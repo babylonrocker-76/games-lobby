@@ -102,7 +102,7 @@ docker compose exec app node src/cli/set-admin.js <username> on
      games-lobby.game: shogun          # deve essere in ALLOWED_GAMES
      games-lobby.title: SHOGUN
    ```
-2. Controlla che l'id sia in `ALLOWED_GAMES` (di default `demo-server,dominio-profondo,shogun,terre-perdute,labirinto`).
+2. Controlla che l'id sia in `ALLOWED_GAMES` (di default `demo-server,dominio-profondo,shogun,terre-perdute,labirinto,battlesim`).
 3. `docker compose --profile games create <servizio>`: il server compare nella Sala macchine.
 
 **Rischio residuo.** Il socket Docker equivale a un accesso root all'host. Qui lo vede solo la guardia, che ha un'allowlist di tre operazioni, un token, nessuna porta esposta e una rete interna raggiungibile solo dall'orchestratore.
@@ -138,14 +138,17 @@ In questa modalità (`docker-compose.traefik.yml`, scelto in `.env` con `COMPOSE
     (il gioco non ha account suoi: entra solo chi è loggato nella lobby).
   - `--with-labirinto`: la scheda di Labirinto Maledetto apre `https://labirinto.babylonrocker.eu`, con lo stesso pass
     (la password d'ingresso del gioco è spenta dall'edge stack: un solo login, quello della lobby).
-  - `--without-shogun` / `--without-spacex` / `--without-continente` / `--without-labirinto` tolgono le schede.
+  - `--with-battlesim`: la scheda di Fratelli d'Armi apre `https://battlesim.babylonrocker.eu`, con lo stesso pass,
+    ma **solo per giocatori PREMIUM e ADMIN**: i guest vedono il cabinato chiuso e la lobby li rifiuta anche in
+    `/launch/battlesim` e in `/auth-check/battlesim` (a ogni richiesta verso il gioco, websocket compreso).
+  - `--without-shogun` / `--without-spacex` / `--without-continente` / `--without-labirinto` / `--without-battlesim` tolgono le schede.
 
 Se in `.env` avevi impostato a mano `PUBLIC_ORIGIN`, toglilo: dietro Traefik vale `https://<LOBBY_DOMAIN>`.
 
 ## Verifica in due passaggi (2FA)
 
 Un solo accesso per tutto: il login della lobby (password + codice dell'app di autenticazione) apre anche
-Shogun, Dominio Profondo, Terre Perdute e Labirinto Maledetto, che dietro Traefik accettano solo il pass della lobby.
+Shogun, Dominio Profondo, Terre Perdute, Labirinto Maledetto e Fratelli d'Armi, che dietro Traefik accettano solo il pass della lobby.
 
 - Si attiva dalla lobby, pulsante **2FA** in alto: QR da inquadrare con Google/Microsoft Authenticator, Aegis,
   1Password..., poi 10 **codici di recupero** monouso da conservare (mostrati una sola volta).
