@@ -136,6 +136,24 @@ export const GAMES = Object.freeze({
     maxPointsPerSecond: 0,
     basePoints: 0,
   }),
+  // per ora solo PREMIUM e ADMIN: la lobby lo fa rispettare anche in /launch e /auth-check (canLaunch)
+  battlesim: Object.freeze({
+    id: 'battlesim',
+    title: "FRATELLI D'ARMI",
+    tagline: 'Battaglie campali del XII secolo',
+    description: "Battaglie tra eserciti medievali su campi a esagoni, giocabili in due dal browser o contro il computer. Scegli il tuo condottiero, schiera fanti, arcieri e cavalieri, gioca carte e poteri e guida la Campagna d'Italia del 1176, dalle Alpi alla Sicilia, tra regni, condotte, assedi e giorni di paga. Solo per giocatori PREMIUM.",
+    controls: "MOUSE · partite online con codice o contro il computer, Campagna d'Italia",
+    features: ['1-2 GIOCATORI', 'CAMPAGNA D\'ITALIA', 'CONDOTTIERI', 'ASSEDI', 'CARTE E POTERI', 'IA 4 LIVELLI', 'SALVATAGGI'],
+    genre: 'STRATEGIA MEDIEVALE A TURNI',
+    image: '/static/img/games/battlesim.jpg',
+    status: 'coming-soon',
+    tier: 'premium',
+    color: '#d4a640',
+    server: 'LEGNANO-01 / EU-SOUTH',
+    capacity: 32,
+    maxPointsPerSecond: 0,
+    basePoints: 0,
+  }),
 });
 
 export const GAME_IDS = Object.keys(GAMES);
@@ -150,6 +168,7 @@ const EXTERNAL = {
   'dominio-profondo': { url: 'DOMINIO_PROFONDO_URL', pass: true },
   'terre-perdute': { url: 'TERRE_PERDUTE_URL', pass: true },
   labirinto: { url: 'LABIRINTO_URL', pass: true },
+  battlesim: { url: 'BATTLESIM_URL', pass: true },
 };
 const externalCfg = {};
 for (const [id, env] of Object.entries(EXTERNAL)) {
