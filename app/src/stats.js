@@ -87,6 +87,20 @@ async function onlineUsers(now) {
   return ids.size;
 }
 
+// Un singolo giocatore e' online? (stessa regola di onlineUsers; sola lettura)
+export async function isOnline(userId) {
+  const now = Date.now();
+  const id = String(userId);
+  const seen = await redis.zScore(K.online, id);
+  if (seen !== null && seen >= now - ONLINE_WINDOW_MS) return true;
+  for (const g of GAME_IDS) {
+    if (!externalLaunch(GAMES[g])) continue;
+    const at = await redis.zScore(K.playing(g), id);
+    if (at !== null && at >= now - EXTERNAL_PLAYING_WINDOW_MS) return true;
+  }
+  return false;
+}
+
 async function onlineCount() {
   const now = Date.now();
   await redis.zRemRangeByScore(K.online, '-inf', now - ONLINE_WINDOW_MS);

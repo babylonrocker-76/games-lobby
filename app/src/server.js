@@ -17,9 +17,10 @@ import {
 import {
   securityHeaders, permissionsPolicy, noStore, globalLimiter, apiLimiter, loginLimiter,
   registerLimiter, scoreLimiter, adminLimiter, csrfProtection, issueCsrfToken, requireJson,
-  twofaLimiter, twofaSetupLimiter, chatLimiter,
+  twofaLimiter, twofaSetupLimiter, chatLimiter, dmLimiter,
 } from './security.js';
 import { listMessages, postMessage, deleteMessage, MAX_LEN as CHAT_MAX_LEN } from './chat.js';
+import { listConversations, readConversation, sendMessage, setBlocked } from './dm.js';
 import {
   initAuth, register, login, logout, requireAuthApi, requireAuthPage, optionalUser, verify2fa, checkPassword, logEvent,
 } from './auth.js';
@@ -329,6 +330,50 @@ api.post('/chat/:id/delete', requireAuthApi, requireAdmin, adminLimiter, async (
   const removed = await deleteMessage(id.data);
   if (removed) await logEvent(req.user.id, 'chat_delete', req.ip);
   return res.json({ ok: removed });
+});
+
+// --------------------------- messaggi privati -------------------------------
+const dmUser = z.string().regex(/^[A-Za-z0-9_]{3,20}$/);
+const dmBlock = z.strictObject({ blocked: z.boolean() });
+
+function dmPeer(req, res) {
+  const p = dmUser.safeParse(req.params.username);
+  if (!p.success) { res.status(404).json({ error: 'Giocatore inesistente.' }); return null; }
+  return p.data;
+}
+const dmReply = (res, r) => (r.error ? res.status(r.status).json({ error: r.error }) : res.json(r));
+
+api.get('/dm', requireAuthApi, async (req, res) => res.json(await listConversations(req.user)));
+
+api.get('/dm/:username', requireAuthApi, async (req, res) => {
+  const peer = dmPeer(req, res);
+  if (!peer) return undefined;
+  return dmReply(res, await readConversation(req.user, peer));
+});
+
+api.post('/dm/:username', requireAuthApi, dmLimiter, async (req, res) => {
+  const peer = dmPeer(req, res);
+  if (!peer) return undefined;
+  const parsed = chatPost.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Messaggio non valido.' });
+  return dmReply(res, await sendMessage(req.user, peer, parsed.data.text));
+});
+
+api.post('/dm/:username/block', requireAuthApi, dmLimiter, async (req, res) => {
+  const peer = dmPeer(req, res);
+  if (!peer) return undefined;
+  const parsed = dmBlock.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Richiesta non valida.' });
+  return dmReply(res, await setBlocked(req.user, peer, parsed.data.blocked));
+});
+
+// Chi e' online, per scegliere a chi scrivere: solo nome e ruolo (cosa sta giocando resta agli admin)
+api.get('/players/online', requireAuthApi, async (req, res) => {
+  const players = (await onlinePlayers())
+    .filter((p) => p.username !== req.user.username)
+    .map((p) => ({ user: p.username, role: p.role }))
+    .sort((a, b) => a.user.localeCompare(b.user));
+  res.json({ players });
 });
 
 api.get('/admin/online', requireAuthApi, requireAdmin, adminLimiter, async (_req, res) => {

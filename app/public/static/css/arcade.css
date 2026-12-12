@@ -300,4 +300,66 @@ body.play-portrait { overscroll-behavior: none; }
 .chat-form input:focus { outline: 2px solid var(--pink); outline-offset: 1px; }
 .chat-count { font-size: .55rem; color: var(--muted); font-weight: 400; min-width: 2.2rem; text-align: right; }
 .chat-count.low { color: var(--red); }
+.chat-msg .who-btn { background: none; border: 0; padding: 0; font: inherit; letter-spacing: inherit; color: var(--cyan); text-decoration: underline dotted; text-underline-offset: 3px; }
+.chat-msg .who-btn:hover, .chat-msg .who-btn:focus-visible { color: var(--pink); outline: none; }
+
+/* ---------- messaggi privati ---------- */
+.chat-tabs { display: flex; gap: .5rem; margin: 0 0 .7rem; }
+.chat-tabs [role="tab"] { flex: 0 1 auto; display: inline-flex; align-items: center; gap: .45rem; min-height: 40px; padding: .5rem 1rem; border-radius: 6px; border: 1px solid #3a0f7a; background: rgba(0,0,0,.35); color: var(--muted); font-size: .7rem; letter-spacing: .12em; }
+.chat-tabs [aria-selected="true"] { color: var(--pink); border-color: var(--pink); box-shadow: 0 0 10px rgba(255,43,214,.45); }
+.chat-tabs [role="tab"]:focus-visible { outline: 2px solid var(--cyan); outline-offset: 1px; }
+.dm-badge { display: inline-block; min-width: 1.35rem; padding: .12rem .35rem; border-radius: 999px; background: var(--red); color: #fff; font-size: .6rem; line-height: 1.2; text-align: center; letter-spacing: 0; box-shadow: 0 0 8px var(--red); }
+.dm-toggle { position: relative; }
+.dm-toggle .dm-badge { position: absolute; top: -.6rem; right: -.6rem; }
+.dm-toggle.has-unread { color: var(--pink); border-color: var(--pink); animation: dm-pulse 1.6s ease-in-out infinite; }
+@keyframes dm-pulse { 50% { box-shadow: 0 0 18px rgba(255,43,214,.9), inset 0 0 8px rgba(255,43,214,.4); } }
+
+.dm-layout { display: grid; grid-template-columns: minmax(200px, 260px) 1fr; gap: .8rem; }
+.dm-side { display: flex; flex-direction: column; gap: .3rem; max-height: 340px; overflow-y: auto; padding-right: .2rem; }
+.dm-h { margin: .3rem 0 .2rem; font-size: .6rem; letter-spacing: .18em; color: var(--orange); }
+.dm-h span { color: var(--muted); }
+.dm-list { list-style: none; margin: 0 0 .4rem; padding: 0; display: grid; gap: .3rem; }
+.dm-list .empty { color: var(--muted); font-size: .6rem; font-weight: 400; line-height: 1.6; }
+.dm-item { width: 100%; min-height: 44px; display: grid; grid-template-columns: auto auto 1fr auto; align-items: center; gap: .3rem .45rem; padding: .45rem .6rem; border-radius: 8px; border: 1px solid #3a0f7a; background: rgba(0,0,0,.35); color: var(--text); text-align: left; font-size: .68rem; letter-spacing: .05em; }
+.dm-item:hover, .dm-item:focus-visible { border-color: var(--cyan); outline: none; }
+.dm-item.active { border-color: var(--pink); box-shadow: 0 0 8px rgba(255,43,214,.4); }
+.dm-item.unread .dm-name { color: var(--yellow); }
+.dm-item .tier { font-size: .42rem; padding: .12rem .3rem; }
+.dm-item .dot { width: .5rem; height: .5rem; border-radius: 50%; background: #4a3866; }
+.dm-item .dot.on { background: var(--green); box-shadow: 0 0 6px var(--green); }
+.dm-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dm-last { grid-column: 1 / -1; font-size: .6rem; font-weight: 400; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.dm-conv { display: flex; flex-direction: column; min-width: 0; }
+.dm-pick { margin: auto; padding: 2rem 1rem; color: var(--muted); font-size: .65rem; font-weight: 400; text-align: center; line-height: 1.7; }
+.dm-conv-head { display: flex; align-items: center; gap: .55rem; margin-bottom: .5rem; min-height: 40px; }
+.dm-peer { font-family: var(--display); font-size: .85rem; color: var(--cyan); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dm-status { font-size: .55rem; color: var(--muted); font-weight: 400; }
+.dm-status.on { color: var(--green); }
+.dm-back { display: none; min-width: 40px; min-height: 40px; border-radius: 6px; border: 1px solid var(--cyan); background: transparent; color: var(--cyan); }
+.dm-block { margin-left: auto; min-height: 36px; border-radius: 6px; border: 1px solid var(--red); background: transparent; color: var(--red); font-size: .55rem; letter-spacing: .1em; padding: .3rem .6rem; }
+.dm-block:hover { background: var(--red); color: #fff; }
+.dm-log { height: 280px; }
+.dm-msg { display: flex; flex-direction: column; align-items: flex-start; gap: .15rem; max-width: 82%; padding: .45rem .65rem; border-radius: 10px 10px 10px 2px; background: rgba(0,240,255,.1); border: 1px solid rgba(0,240,255,.35); }
+.dm-msg.me { align-self: flex-end; align-items: flex-end; border-radius: 10px 10px 2px 10px; background: rgba(255,43,214,.12); border-color: rgba(255,43,214,.45); }
+.dm-msg .txt { flex: none; }
+.dm-msg time { font-size: .5rem; }
+.chat-form input:disabled { opacity: .5; }
+
+@media (max-width: 700px) {
+  /* l'header della lobby su telefono va a capo su tre righe: fisso coprirebbe meta' schermo e la chat */
+  .lobby-header { position: relative; }
+  .chat-panel { padding: 1rem .8rem; scroll-margin-top: .5rem; }
+  .chat-tabs [role="tab"] { flex: 1 1 0; justify-content: center; }
+  .dm-layout { grid-template-columns: 1fr; }
+  .dm-side { max-height: none; }
+  /* su telefono: o l'elenco o la conversazione, a tutto schermo nel pannello */
+  .dm-layout.open .dm-side { display: none; }
+  .dm-layout:not(.open) .dm-conv { display: none; }
+  .dm-back { display: inline-block; }
+  .dm-log { height: 55vh; height: 55dvh; }
+  .chat-form input { font-size: 16px; } /* niente zoom automatico su iOS */
+  .chat-form .chat-count { display: none; }
+}
+
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
