@@ -40,6 +40,33 @@ export const GAMES = Object.freeze({
     maxPointsPerSecond: 50,
     basePoints: 0,
   }),
+  'neon-stack': Object.freeze({
+    id: 'neon-stack',
+    title: 'NEON STACK',
+    tagline: 'Incastra, completa, accendi la griglia',
+    description: 'Puzzle a blocchi che cadono pensato per lo smartphone. Incastra i pezzi e completa le righe: ogni 10 righe si sale di livello e si va piu\' veloci. Combo, quattro righe in un colpo e griglia pulita valgono punti extra.',
+    controls: 'TELEFONO: tocca = ruota, trascina = sposta, scorri giu\' = caduta, scorri su = riserva, oppure i pulsanti. TASTIERA: frecce, SU/X ruota, Z ruota indietro, SPAZIO caduta, C riserva',
+    tier: 'guest',
+    color: '#c042ff',
+    server: 'CAB-04 / EU-SOUTH',
+    capacity: 64,
+    // il punteggio cresce col livello: limite largo per i giocatori forti, ma ferma i valori assurdi
+    maxPointsPerSecond: 1500,
+    basePoints: 10000,
+  }),
+  'void-siege': Object.freeze({
+    id: 'void-siege',
+    title: 'VOID SIEGE',
+    tagline: 'Lo stormo scende: difendi la base',
+    description: 'Sparatutto a ondate pensato per lo smartphone. Abbatti lo stormo alieno prima che atterri, riparati dietro gli scudi, raccogli i potenziamenti e affronta la corazzata ogni 5 ondate. Dalla seconda ondata gli alieni scendono anche in picchiata.',
+    controls: 'TELEFONO: trascina il dito ovunque per muoverti, tenendolo giu\' la nave spara da sola. TASTIERA: frecce / A-D, SPAZIO per sparare',
+    tier: 'guest',
+    color: '#39ff14',
+    server: 'CAB-05 / EU-SOUTH',
+    capacity: 64,
+    maxPointsPerSecond: 150,
+    basePoints: 3000,
+  }),
   // --- giochi dell'autore in arrivo: per ora solo la scheda informativa ---
   'dominio-profondo': Object.freeze({
     id: 'dominio-profondo',

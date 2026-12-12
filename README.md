@@ -6,7 +6,10 @@ Lobby web in stile sala giochi anni 80, accessibile dal browser e completamente 
 - **Musica lo-fi anni 80 originale**, sintetizzata dal vivo nel browser con la Web Audio API (pad detunati, basso, drum machine, arpeggio con delay, wow & flutter da nastro, crepitio di vinile). Non usa file audio né brani esistenti.
 - **Login e registrazione** con profili **GUEST** o **PREMIUM**; in lobby il badge mostra **ADMIN**, **PREMIUM** o **GUEST** (l'admin vince sul profilo).
 - **Lobby** con una sezione per ogni gioco: anteprima animata, stato del game server, giocatori in partita, classifica e record personale, tutto aggiornato in tempo reale.
-- **3 giochi demo originali**: STAR CATCHER, SYNTH RUNNER e ORBIT GUARD (solo PREMIUM).
+- **5 giochi originali**: STAR CATCHER, SYNTH RUNNER, ORBIT GUARD (solo PREMIUM) e i due pensati per lo smartphone:
+  - **NEON STACK**: puzzle a blocchi che cadono con livelli, riserva (HOLD), anteprima dei prossimi 3 pezzi, combo e bonus. Sul telefono: tocca per ruotare, trascina per spostare, scorri giu' per far cadere, scorri su per la riserva, oppure i pulsanti grandi in basso.
+  - **VOID SIEGE**: sparatutto a ondate con scudi distruttibili, alieni in picchiata, astronave madre, potenziamenti (colpo triplo, raffica, scudo, vita) e una corazzata ogni 5 ondate. Sul telefono: trascina il dito ovunque per muoverti, la nave spara finche' tieni il dito giu'.
+  - Entrambi usano uno schermo verticale che si adatta all'altezza del telefono, senza zoom o scroll accidentali durante la partita.
 - **Schede dei giochi in arrivo**: DOMINIO PROFONDO e SHOGUN, con immagine, descrizione, caratteristiche e stato "IN ARRIVO". Non sono ancora giocabili dalla lobby: la modalità di gioco verrà definita in seguito.
 
 ## Architettura

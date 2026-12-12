@@ -1,6 +1,6 @@
 import { api, el, fmt, toast, initCsrf } from './common.js';
 import { bindMusicToggle, pauseForGame, resumeAfterGame } from './music.js?v=5';
-import { GAME_MODULES } from './games/index.js';
+import { GAME_MODULES } from './games/index.js?v=2';
 
 const $ = (id) => document.getElementById(id);
 bindMusicToggle($('music-toggle'));
@@ -14,6 +14,13 @@ let runId = null;
 let hb = null;
 let instance = null;
 let best = 0;
+
+// i giochi pensati per il telefono dichiarano uno schermo verticale (SIZE)
+const size = mod?.SIZE || { w: 800, h: 450 };
+const portrait = size.h > size.w;
+$('screen').width = size.w;
+$('screen').height = size.h;
+if (portrait) { $('frame').classList.add('portrait'); document.body.classList.add('play-portrait'); }
 
 const overlay = $('overlay');
 const startBtn = $('start-btn');
@@ -80,6 +87,8 @@ async function startGame() {
   overlay.hidden = true;
   startBtn.disabled = false;
   instance.start();
+  // sul telefono porta lo schermo di gioco tutto in vista
+  if (portrait && window.matchMedia('(max-width: 900px)').matches) $('frame').scrollIntoView({ block: 'start', behavior: 'smooth' });
   // heartbeat: tiene aggiornato il conteggio "in partita" del game server in Redis
   clearInterval(hb);
   hb = setInterval(() => {
@@ -107,7 +116,7 @@ async function main() {
   $('hud-best').textContent = `BEST ${fmt(best)}`;
   // schermata di attesa animata
   const ctx = $('screen').getContext('2d');
-  const attract = (ts) => { if (instance) return; mod.drawPreview(ctx, 800, 450, ts / 1000); requestAnimationFrame(attract); };
+  const attract = (ts) => { if (instance) return; mod.drawPreview(ctx, size.w, size.h, ts / 1000); requestAnimationFrame(attract); };
   requestAnimationFrame(attract);
   setOverlay(game.title, game.tagline, 'START');
   await loadBoard();

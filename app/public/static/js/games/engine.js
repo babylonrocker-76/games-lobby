@@ -90,10 +90,72 @@ export function sfx(type) {
       jump: ['triangle', 300, 600, 0.12, 0.08],
       block: ['square', 520, 780, 0.06, 0.05],
       over: ['sawtooth', 330, 40, 0.8, 0.1],
+      move: ['square', 300, 300, 0.03, 0.025],
+      rotate: ['triangle', 520, 700, 0.05, 0.05],
+      drop: ['square', 160, 60, 0.1, 0.08],
+      line: ['square', 440, 1320, 0.22, 0.07],
+      quad: ['sawtooth', 330, 1980, 0.45, 0.08],
+      level: ['triangle', 520, 2080, 0.5, 0.08],
+      shoot: ['square', 1200, 300, 0.07, 0.035],
+      boom: ['sawtooth', 160, 40, 0.22, 0.08],
+      ufo: ['triangle', 900, 1400, 0.3, 0.05],
     };
     const [wave, f0, f1, dur, vol] = presets[type] || presets.pickup;
     o.type = wave; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g).connect(c.destination); o.start(t); o.stop(t + dur + 0.02);
   } catch { /* audio non disponibile */ }
+}
+
+// Puntatori multipli (dita) in coordinate logiche del gioco, per i giochi pensati per smartphone.
+// handlers: down(p), move(p), up(p) con p = { id, x, y, x0, y0, t0 }.
+export function bindPointers(canvas, w, h, handlers) {
+  const active = new Map();
+  const toLogic = (e) => {
+    const r = canvas.getBoundingClientRect();
+    return { x: ((e.clientX - r.left) / r.width) * w, y: ((e.clientY - r.top) / r.height) * h };
+  };
+  const down = (e) => {
+    e.preventDefault();
+    try { canvas.setPointerCapture(e.pointerId); } catch { /* ignorato */ }
+    const { x, y } = toLogic(e);
+    const p = { id: e.pointerId, x, y, x0: x, y0: y, t0: performance.now() };
+    active.set(e.pointerId, p);
+    handlers.down?.(p);
+  };
+  const move = (e) => {
+    const p = active.get(e.pointerId);
+    if (!p) return;
+    e.preventDefault();
+    Object.assign(p, toLogic(e));
+    handlers.move?.(p);
+  };
+  const up = (e) => {
+    const p = active.get(e.pointerId);
+    if (!p) return;
+    active.delete(e.pointerId);
+    Object.assign(p, toLogic(e));
+    handlers.up?.(p, e.type === 'pointercancel');
+  };
+  const noMenu = (e) => e.preventDefault();
+  canvas.addEventListener('pointerdown', down);
+  canvas.addEventListener('pointermove', move);
+  canvas.addEventListener('pointerup', up);
+  canvas.addEventListener('pointercancel', up);
+  canvas.addEventListener('contextmenu', noMenu);
+  return {
+    active,
+    destroy() {
+      canvas.removeEventListener('pointerdown', down);
+      canvas.removeEventListener('pointermove', move);
+      canvas.removeEventListener('pointerup', up);
+      canvas.removeEventListener('pointercancel', up);
+      canvas.removeEventListener('contextmenu', noMenu);
+    },
+  };
+}
+
+// Vibrazione breve sui telefoni che la supportano (Android); ignorata altrove.
+export function buzz(ms = 15) {
+  try { navigator.vibrate?.(ms); } catch { /* ignorato */ }
 }
