@@ -29,6 +29,32 @@ if (wantsTouchPad() && mountTouchPad($('touch-pad'), mod?.TOUCH_PAD)) {
   document.body.classList.add('has-pad');
 }
 
+// ---------------------------- schermo intero --------------------------------
+// Sempre a tutta pagina via CSS (body.fs); dove il browser lo consente (Android, tablet)
+// anche il vero schermo intero, senza barre, con l'orientamento giusto per il gioco.
+let nativeFs = false;
+function enterFullscreen() {
+  if (document.body.classList.contains('fs')) return;
+  document.body.classList.add('fs');
+  $('fs-exit').hidden = false;
+  const root = document.documentElement;
+  if (root.requestFullscreen && !document.fullscreenElement) {
+    root.requestFullscreen({ navigationUI: 'hide' }).then(() => {
+      nativeFs = true;
+      window.screen.orientation?.lock?.(portrait ? 'portrait' : 'landscape').catch(() => {});
+    }).catch(() => {});
+  }
+}
+function exitFullscreen() {
+  document.body.classList.remove('fs');
+  $('fs-exit').hidden = true;
+  if (nativeFs && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  nativeFs = false;
+}
+$('fs-exit').addEventListener('click', exitFullscreen);
+// uscita col gesto "indietro" di Android: si torna anche alla pagina normale
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && nativeFs) { nativeFs = false; exitFullscreen(); } });
+
 const overlay = $('overlay');
 const startBtn = $('start-btn');
 
@@ -74,12 +100,16 @@ async function onGameOver(score) {
 
 async function startGame() {
   startBtn.disabled = true;
+  // sul telefono la partita va a schermo intero, con i pulsanti touch in basso
+  // (subito, finche' vale il tocco su START: il browser lo chiede per il vero schermo intero)
+  if (document.body.classList.contains('has-pad')) enterFullscreen();
   pauseForGame(); // durante la partita si sente solo l'audio del gioco
   try {
     const r = await api(`/api/games/${encodeURIComponent(gameId)}/start`, { method: 'POST' });
     runId = r.runId;
   } catch (e) {
     resumeAfterGame();
+    exitFullscreen();
     toast(e.message);
     startBtn.disabled = false;
     return;
@@ -95,7 +125,6 @@ async function startGame() {
   startBtn.disabled = false;
   instance.start();
   // sul telefono porta lo schermo di gioco tutto in vista
-  if ((portrait || document.body.classList.contains('has-pad')) && window.matchMedia('(max-width: 900px)').matches) $('frame').scrollIntoView({ block: 'start', behavior: 'smooth' });
   // heartbeat: tiene aggiornato il conteggio "in partita" del game server in Redis
   clearInterval(hb);
   hb = setInterval(() => {

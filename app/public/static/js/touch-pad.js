@@ -29,8 +29,15 @@ export function wantsTouchPad() {
 export function mountTouchPad(container, buttons) {
   container.replaceChildren();
   if (!Array.isArray(buttons) || !buttons.length) return false;
+  // due gruppi: a sinistra le direzioni, a destra le azioni (col telefono in orizzontale vanno ai lati)
+  const arrows = new Set(['left', 'right', 'down']);
+  const hasActions = buttons.some((b) => !arrows.has(b.icon));
+  const leftCount = Math.floor(buttons.length / 2);
+  const groups = { l: document.createElement('div'), r: document.createElement('div') };
+  groups.l.className = 'pad-group pad-l'; groups.r.className = 'pad-group pad-r';
+  container.append(groups.l, groups.r);
   const send = (type, code) => window.dispatchEvent(new KeyboardEvent(type, { code, key: KEY_NAMES[code] || code, bubbles: true }));
-  for (const b of buttons) {
+  buttons.forEach((b, i) => {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = b.wide ? 'pad-btn wide' : 'pad-btn';
@@ -53,7 +60,8 @@ export function mountTouchPad(container, buttons) {
     btn.addEventListener('pointercancel', release);
     btn.addEventListener('lostpointercapture', release);
     btn.addEventListener('contextmenu', (e) => e.preventDefault());
-    container.append(btn);
-  }
+    const left = hasActions ? arrows.has(b.icon) : i < leftCount;
+    (left ? groups.l : groups.r).append(btn);
+  });
   return true;
 }
