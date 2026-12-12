@@ -1,6 +1,12 @@
 // STAR CATCHER - gioco originale: raccogli le stelle cadenti con il carrello al neon.
 import { W, H, createLoop, Input, glow, noGlow, sfx } from './engine.js';
 
+// pulsantiera touch sotto lo schermo (play.js): ogni tasto simula un tasto della tastiera
+export const TOUCH_PAD = Object.freeze([
+  { code: 'ArrowLeft', icon: 'left', color: '#00f0ff' },
+  { code: 'ArrowRight', icon: 'right', color: '#00f0ff' },
+]);
+
 function drawStar(ctx, x, y, r, color, rot = 0) {
   ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
   ctx.beginPath();

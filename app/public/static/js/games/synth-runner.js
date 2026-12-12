@@ -1,6 +1,11 @@
 // SYNTH RUNNER - gioco originale: corri sulla griglia synthwave e salta i blocchi di dati.
 import { W, H, createLoop, Input, glow, noGlow, synthBackground, sfx } from './engine.js';
 
+// pulsantiera touch sotto lo schermo (play.js): ogni tasto simula un tasto della tastiera
+export const TOUCH_PAD = Object.freeze([
+  { code: 'Space', label: 'SALTA', color: '#00f0ff', wide: true },
+]);
+
 const GROUND = H - 70;
 
 function drawRunner(ctx, x, y, t, onGround) {

@@ -4,6 +4,12 @@
 import { createLoop, Input, glow, noGlow, sfx, bindPointers, buzz } from './engine.js';
 
 export const SIZE = Object.freeze({ w: 450, h: 800 });
+// pulsantiera touch sotto lo schermo (play.js): ogni tasto simula un tasto della tastiera
+export const TOUCH_PAD = Object.freeze([
+  { code: 'ArrowLeft', icon: 'left', color: '#00f0ff' },
+  { code: 'ArrowRight', icon: 'right', color: '#00f0ff' },
+  { code: 'Space', label: 'FUOCO', color: '#ff2bd6', wide: true },
+]);
 const SW = SIZE.w;
 const SH = SIZE.h;
 const TAU = Math.PI * 2;

@@ -9,6 +9,7 @@ Lobby web in stile sala giochi anni 80, accessibile dal browser e completamente 
 - **5 giochi originali**: STAR CATCHER, SYNTH RUNNER, ORBIT GUARD (solo PREMIUM) e i due pensati per lo smartphone:
   - **NEON STACK**: puzzle a blocchi che cadono con livelli, riserva (HOLD), anteprima dei prossimi 3 pezzi, combo e bonus. Sul telefono: tocca per ruotare, trascina per spostare, scorri giu' per far cadere, scorri su per la riserva, oppure i pulsanti grandi in basso.
   - **VOID SIEGE**: sparatutto a ondate con scudi distruttibili, alieni in picchiata, astronave madre, potenziamenti (colpo triplo, raffica, scudo, vita) e una corazzata ogni 5 ondate. Sul telefono: trascina il dito ovunque per muoverti, la nave spara finche' tieni il dito giu'.
+  - Su telefono e tablet tutti e 5 i giochi mostrano una **pulsantiera touch** sotto lo schermo, nello stesso stile (frecce, SALTA, FUOCO, RUOTA, HOLD...). Ogni pulsante simula un tasto della tastiera, quindi i comandi sono gli stessi del desktop; su desktop la pulsantiera resta nascosta (per provarla aggiungi `?pad` all'indirizzo).
   - Entrambi usano uno schermo verticale che si adatta all'altezza del telefono, senza zoom o scroll accidentali durante la partita.
 - **Schede dei giochi in arrivo**: DOMINIO PROFONDO e SHOGUN, con immagine, descrizione, caratteristiche e stato "IN ARRIVO". Non sono ancora giocabili dalla lobby: la modalità di gioco verrà definita in seguito.
 

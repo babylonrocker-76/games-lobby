@@ -1,6 +1,7 @@
 import { api, el, fmt, toast, initCsrf } from './common.js';
 import { bindMusicToggle, pauseForGame, resumeAfterGame } from './music.js?v=5';
-import { GAME_MODULES } from './games/index.js?v=2';
+import { GAME_MODULES } from './games/index.js?v=3';
+import { wantsTouchPad, mountTouchPad } from './touch-pad.js?v=1';
 
 const $ = (id) => document.getElementById(id);
 bindMusicToggle($('music-toggle'));
@@ -20,7 +21,13 @@ const size = mod?.SIZE || { w: 800, h: 450 };
 const portrait = size.h > size.w;
 $('screen').width = size.w;
 $('screen').height = size.h;
+$('frame').style.setProperty('--ar', String(size.w / size.h));
 if (portrait) { $('frame').classList.add('portrait'); document.body.classList.add('play-portrait'); }
+// pulsantiera touch in basso su telefono e tablet
+if (wantsTouchPad() && mountTouchPad($('touch-pad'), mod?.TOUCH_PAD)) {
+  $('touch-pad').hidden = false;
+  document.body.classList.add('has-pad');
+}
 
 const overlay = $('overlay');
 const startBtn = $('start-btn');
@@ -88,7 +95,7 @@ async function startGame() {
   startBtn.disabled = false;
   instance.start();
   // sul telefono porta lo schermo di gioco tutto in vista
-  if (portrait && window.matchMedia('(max-width: 900px)').matches) $('frame').scrollIntoView({ block: 'start', behavior: 'smooth' });
+  if ((portrait || document.body.classList.contains('has-pad')) && window.matchMedia('(max-width: 900px)').matches) $('frame').scrollIntoView({ block: 'start', behavior: 'smooth' });
   // heartbeat: tiene aggiornato il conteggio "in partita" del game server in Redis
   clearInterval(hb);
   hb = setInterval(() => {

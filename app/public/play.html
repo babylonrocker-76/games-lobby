@@ -6,8 +6,8 @@
   <meta name="referrer" content="no-referrer">
   <title>PLAY - NEON NIGHT ARCADE</title>
   <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/css/arcade.css?v=9">
-  <script type="module" src="/static/js/play.js?v=7"></script>
+  <link rel="stylesheet" href="/static/css/arcade.css?v=10">
+  <script type="module" src="/static/js/play.js?v=8"></script>
 </head>
 <body class="play">
   <div class="crt" aria-hidden="true"></div>
@@ -24,6 +24,7 @@
     <div class="screen-frame" id="frame">
       <div class="hud"><span id="hud-score">SCORE 0</span><span id="hud-lives"></span><span id="hud-best">BEST 0</span></div>
       <canvas id="screen" width="800" height="450" aria-label="Schermo di gioco"></canvas>
+      <div class="touch-pad" id="touch-pad" hidden></div>
       <div class="overlay" id="overlay">
         <h2 class="neon-yellow" id="ov-title">READY?</h2>
         <p id="ov-text">Premi START per giocare</p>
