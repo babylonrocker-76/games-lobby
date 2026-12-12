@@ -227,7 +227,40 @@ body.play-portrait { overscroll-behavior: none; }
   body.has-pad .overlay { inset: .35rem; }
 }
 
+/* ---------- schermo intero su telefono (body.fs, attivato all'avvio della partita) ---------- */
+.screen-wrap { position: relative; }
+.fs-exit { display: none; }
+body.fs { overflow: hidden; overscroll-behavior: none; }
+body.fs .screen-frame {
+  position: fixed; inset: 0; z-index: 90; margin: 0; width: auto; max-width: none; border: 0; border-radius: 0; box-shadow: none;
+  display: flex; flex-direction: column; gap: .3rem; background: #050010; touch-action: none;
+  padding: max(.3rem, env(safe-area-inset-top)) max(.3rem, env(safe-area-inset-right)) max(.4rem, env(safe-area-inset-bottom)) max(.3rem, env(safe-area-inset-left));
+}
+body.fs .hud { flex: none; margin: 0; align-items: center; gap: .6rem; font-size: .6rem; }
+body.fs .fs-exit { display: grid; place-items: center; flex: none; width: 34px; height: 34px; padding: 0; border: 2px solid var(--c); border-radius: 8px; background: transparent; color: #fff; font-size: 1rem; cursor: pointer; }
+body.fs .fs-exit[hidden] { display: none; }
+/* il canvas occupa tutto lo spazio libero mantenendo le proporzioni del gioco */
+body.fs .screen-wrap { flex: 1 1 auto; min-height: 0; container-type: size; display: grid; place-items: center; }
+body.fs .screen-frame canvas, body.fs .screen-frame.portrait canvas {
+  width: min(100cqw, calc(100cqh * var(--ar, 1.7778))); height: auto; aspect-ratio: var(--ar, 1.7778); min-width: 0; margin: 0;
+}
+body.fs .touch-pad { flex: none; margin: 0; }
+body.fs .overlay { inset: 0; border-radius: 0; }
+/* telefono in orizzontale: schermo al centro, direzioni a sinistra e azioni a destra */
+@media (orientation: landscape) and (max-height: 600px) {
+  body.fs .screen-frame { display: grid; grid-template-columns: 1fr auto 1fr; grid-template-rows: auto 1fr; grid-template-areas: "hud hud hud" "l screen r"; column-gap: .5rem; }
+  body.fs .hud { grid-area: hud; }
+  body.fs .screen-wrap { grid-area: screen; width: min(calc(100vw - 2 * 140px), calc((100dvh - 60px) * var(--ar, 1.7778))); height: 100%; }
+  body.fs .touch-pad { display: contents; }
+  body.fs .pad-group { display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: .5rem; min-width: 0; }
+  body.fs .pad-l { grid-area: l; }
+  body.fs .pad-r { grid-area: r; }
+  body.fs .pad-btn { flex: 0 0 64px; width: 64px; height: 72px; }
+  body.fs .pad-btn.wide { flex-basis: 120px; width: 120px; height: 96px; }
+}
+
 /* pulsantiera touch sotto lo schermo (telefono e tablet), uguale per tutti i giochi */
+.pad-group { display: contents; }
 .touch-pad { display: flex; gap: .45rem; margin-top: .45rem; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .pad-btn { --c: var(--cyan); flex: 1 1 0; min-width: 0; height: 80px; display: grid; place-items: center; padding: 0;
   border: 2px solid var(--c); border-radius: 14px; background: rgba(255,255,255,.05); color: #fff;
