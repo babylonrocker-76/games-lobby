@@ -199,7 +199,8 @@ fi
 # ---- 4. build e avvio --------------------------------------------------------
 say "Build e avvio dei container"
 docker compose up -d --build --remove-orphans || true   # lo stato reale si controlla sotto
-docker compose --profile games create demo-server >/dev/null 2>&1 || true
+# il server di esempio non c'e' piu': se era rimasto, si toglie
+docker ps -aq --filter label=games-lobby.game=demo-server | xargs -r docker rm -f >/dev/null 2>&1 || true
 
 say "Attendo che la lobby sia pronta"
 ok=0
