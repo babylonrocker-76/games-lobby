@@ -1,5 +1,5 @@
 // Pulsantiera touch sotto lo schermo di gioco, uguale per tutti i giochi della lobby.
-// Ogni gioco dichiara TOUCH_PAD: [{ code, icon | label, color, wide }]; ogni pulsante simula
+// Ogni gioco dichiara TOUCH_PAD: [{ code, icon | label, color, wide, side: 'l' | 'r' }]; ogni pulsante simula
 // il tasto `code` (keydown finche' resta premuto, poi keyup), quindi i giochi non cambiano logica.
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const ICONS = {
@@ -60,7 +60,7 @@ export function mountTouchPad(container, buttons) {
     btn.addEventListener('pointercancel', release);
     btn.addEventListener('lostpointercapture', release);
     btn.addEventListener('contextmenu', (e) => e.preventDefault());
-    const left = hasActions ? arrows.has(b.icon) : i < leftCount;
+    const left = b.side ? b.side === 'l' : (hasActions ? arrows.has(b.icon) : i < leftCount);
     (left ? groups.l : groups.r).append(btn);
   });
   return true;
