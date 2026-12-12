@@ -6,8 +6,8 @@
   <meta name="referrer" content="no-referrer">
   <title>LOBBY - NEON NIGHT ARCADE</title>
   <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/css/arcade.css?v=7">
-  <script type="module" src="/static/js/lobby.js?v=8"></script>
+  <link rel="stylesheet" href="/static/css/arcade.css?v=8">
+  <script type="module" src="/static/js/lobby.js?v=9"></script>
 </head>
 <body class="lobby">
   <div class="crt" aria-hidden="true"></div>
@@ -20,6 +20,7 @@
         <span id="player-name">PLAYER</span>
         <span class="tier guest" id="player-tier">GUEST</span>
       </div>
+      <button id="dm-toggle" class="btn-icon dm-toggle" type="button" title="Messaggi privati" hidden>&#9993; MESSAGGI<span class="dm-badge" id="dm-badge-top" hidden></span></button>
       <button id="security-toggle" class="btn-icon" type="button" aria-controls="security-panel">&#128275; 2FA</button>
       <button id="music-toggle" class="btn-icon" type="button" aria-pressed="false">&#9835; MUSICA: OFF</button>
       <button id="logout" class="btn-ghost" type="button">LOGOUT</button>
@@ -59,15 +60,50 @@
     <section class="chat-panel" id="chat-panel" aria-labelledby="chat-title" hidden>
       <div class="admin-head">
         <h2 id="chat-title">&#128172; CHAT DELLA SALA</h2>
-        <p>Saluta gli altri giocatori! Sii gentile: i messaggi sono visibili a tutti.</p>
+        <p id="chat-hint">Saluta gli altri giocatori! Sii gentile: i messaggi sono visibili a tutti.</p>
       </div>
-      <ol class="chat-log" id="chat-log" aria-live="polite"></ol>
-      <form class="chat-form" id="chat-form" autocomplete="off">
-        <label class="sr-only" for="chat-input">Scrivi un messaggio</label>
-        <input id="chat-input" type="text" maxlength="280" placeholder="Scrivi un messaggio..." required>
-        <span class="chat-count" id="chat-count">280</span>
-        <button type="submit" class="srv-btn start">INVIA</button>
-      </form>
+      <div class="chat-tabs" role="tablist" aria-label="Chat">
+        <button type="button" role="tab" id="tab-room" aria-selected="true" aria-controls="room-view">SALA</button>
+        <button type="button" role="tab" id="tab-dm" aria-selected="false" aria-controls="dm-view" tabindex="-1">&#9993; PRIVATI<span class="dm-badge" id="dm-badge" hidden></span></button>
+      </div>
+
+      <div id="room-view" role="tabpanel" aria-labelledby="tab-room">
+        <ol class="chat-log" id="chat-log" aria-live="polite"></ol>
+        <form class="chat-form" id="chat-form" autocomplete="off">
+          <label class="sr-only" for="chat-input">Scrivi un messaggio</label>
+          <input id="chat-input" type="text" maxlength="280" placeholder="Scrivi un messaggio..." enterkeyhint="send" required>
+          <span class="chat-count" id="chat-count">280</span>
+          <button type="submit" class="srv-btn start">INVIA</button>
+        </form>
+      </div>
+
+      <div id="dm-view" role="tabpanel" aria-labelledby="tab-dm" hidden>
+        <div class="dm-layout" id="dm-layout">
+          <div class="dm-side">
+            <h3 class="dm-h">CONVERSAZIONI</h3>
+            <ul class="dm-list" id="dm-list"></ul>
+            <h3 class="dm-h">ONLINE ORA <span id="dm-online-count"></span></h3>
+            <ul class="dm-list" id="dm-online"></ul>
+          </div>
+          <div class="dm-conv">
+            <p class="dm-pick" id="dm-pick">Scegli un giocatore per scrivergli in privato.</p>
+            <div class="dm-conv-head" id="dm-conv-head" hidden>
+              <button type="button" class="dm-back" id="dm-back" aria-label="Torna alle conversazioni">&#9664;</button>
+              <span class="tier guest" id="dm-peer-tier">GUEST</span>
+              <b class="dm-peer" id="dm-peer"></b>
+              <span class="dm-status" id="dm-peer-status"></span>
+              <button type="button" class="dm-block" id="dm-block">BLOCCA</button>
+            </div>
+            <ol class="chat-log dm-log" id="dm-log" aria-live="polite" hidden></ol>
+            <form class="chat-form" id="dm-form" autocomplete="off" hidden>
+              <label class="sr-only" for="dm-input">Scrivi un messaggio privato</label>
+              <input id="dm-input" type="text" maxlength="280" placeholder="Messaggio privato..." enterkeyhint="send" required>
+              <span class="chat-count" id="dm-count">280</span>
+              <button type="submit" class="srv-btn start">INVIA</button>
+            </form>
+          </div>
+        </div>
+      </div>
     </section>
 
     <div class="games" id="games" aria-live="polite"></div>
