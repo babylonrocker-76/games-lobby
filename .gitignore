@@ -3,3 +3,5 @@ nginx/certs/
 node_modules/
 *.log
 secrets/
+backup-pre-ripristino-*.dump
+backup-pre-reset-*/

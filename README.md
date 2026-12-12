@@ -213,6 +213,41 @@ postgres-exporter usa l'utente `metrics` con il solo ruolo `pg_monitor` (statist
 usa l'utente Redis `metrics`, che può eseguire solo `INFO`, `PING` e pochi comandi di diagnostica e non vede alcuna chiave.
 Nessuna porta pubblicata, immagini a versione fissata, read-only, `cap_drop: ALL`, limiti di CPU/RAM.
 
+## Backup
+
+I backup di tutto il server (lobby compresa) li fa l'edge stack: `bash scripts/backup.sh setup` nella cartella di
+`edge-stack` (vedi il suo README, sezione *Backup*). Ogni notte salva cifrati `.env`, `secrets/`, `nginx/certs/`, i
+volumi e, tramite **`scripts/backup-hook.sh`** di questo repo, i dati della lobby **a caldo e coerenti**:
+
+| File nel backup | Contenuto |
+|---|---|
+| `postgres.dump` | `pg_dump -Fc` del database `arcade`: utenti (hash argon2id), 2FA, punteggi, eventi di accesso |
+| `postgres-globals.sql` | ruoli `arcade` e `metrics` con le password cifrate (SCRAM) |
+| `redis.rdb` | snapshot `BGSAVE` di Redis: sessioni, chat della sala, messaggi privati, cache |
+| `info.txt` | data, immagini, numero di righe per tabella (la prova di ripristino le confronta) |
+
+> La chiave `TOTP_KEY` del `.env` cifra i segreti 2FA nel database: un dump senza il suo `.env` ripristina gli
+> utenti ma non la loro 2FA. Il backup salva sempre entrambi insieme.
+
+Ripristino (da root, nella cartella dell'edge stack; chiede conferma e prima fa un dump di sicurezza):
+
+```bash
+bash scripts/backup.sh ripristina db games-lobby       # database dall'ultimo backup (--snapshot ID per uno precedente)
+bash scripts/backup.sh ripristina redis games-lobby    # Redis (tutti dovranno rifare il login)
+bash scripts/backup.sh ripristina file games-lobby     # .env, secrets/, certificati
+```
+
+L'hook funziona anche da solo, senza l'edge stack:
+
+```bash
+bash scripts/backup-hook.sh dump /root/lobby-backup              # dump coerenti in una cartella
+bash scripts/backup-hook.sh verifica /root/lobby-backup          # ripristino di prova in un PostgreSQL usa e getta
+bash scripts/backup-hook.sh ripristina-db /root/lobby-backup/postgres.dump
+```
+
+Anche `./scripts/install.sh --reset`, prima di cancellare, salva database, `.env` e `secrets/` in
+`backup-pre-reset-<data>/` (se la lobby è accesa).
+
 ## Portainer (gestione dei container)
 
 Lo stack include **Portainer CE 2.45.4 LTS** (versione fissata) per vedere e gestire i container dal browser:
@@ -293,6 +328,7 @@ nginx/lobby-locations.conf regole comuni di proxy verso l'app
 nginx/sites-local/        server block HTTPS self-signed (predefinito)
 nginx/sites/              server block dietro Traefik
 scripts/init.sh           generazione dei segreti e del certificato
+scripts/backup-hook.sh    dump coerenti di PostgreSQL e Redis, prova di ripristino e ripristino (usato dai backup dell'edge stack)
 app/
   Dockerfile              build multi-stage, immagine non-root
   src/server.js           routing, sessioni, API

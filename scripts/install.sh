@@ -97,6 +97,14 @@ if [ "$RESET" = 1 ]; then
     read -r -p "Scrivi CANCELLA per confermare: " ans
     [ "$ans" = "CANCELLA" ] || die "reset annullato"
   fi
+  # rete di sicurezza: dump del database e copia di .env/secrets prima di cancellare (se la lobby e' accesa)
+  SAFE="backup-pre-reset-$(date +%Y%m%d-%H%M%S)"
+  if bash scripts/backup-hook.sh dump "$SAFE" >/dev/null 2>&1; then
+    cp -a .env "$SAFE/" 2>/dev/null || true; cp -a secrets "$SAFE/" 2>/dev/null || true
+    echo "   [ok] copia di sicurezza in $(pwd)/$SAFE (ripristino: bash scripts/backup-hook.sh ripristina-db $SAFE/postgres.dump)"
+  else
+    rm -rf "$SAFE"
+  fi
   docker compose --profile games down -v --remove-orphans 2>/dev/null || true
   # se compose non riesce (es. .env gia' cancellato) si pulisce per etichetta del progetto
   P=games-lobby
