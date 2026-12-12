@@ -27,19 +27,20 @@ export const GAMES = Object.freeze({
     maxPointsPerSecond: 40,
     basePoints: 0,
   }),
-  'midnight-flip': Object.freeze({
-    id: 'midnight-flip',
-    title: 'MIDNIGHT FLIP',
-    tagline: 'Il flipper di mezzanotte',
-    description: 'Flipper pensato per lo smartphone. Lancia la pallina, tienila in gioco con le palette, fai suonare i bumper e accendi le tre corsie in alto per far salire il moltiplicatore fino a x5. Solo per giocatori PREMIUM.',
-    controls: 'TELEFONO: tocca la meta\' sinistra o destra dello schermo (o i pulsanti in basso) per le palette, tieni premuto LANCIO per caricare la molla. TASTIERA: FRECCE SX/DX o Z/M per le palette, SPAZIO per lanciare',
+  'armata-stellare': Object.freeze({
+    id: 'armata-stellare',
+    title: 'ARMATA STELLARE',
+    tagline: 'Flipper di battaglia galattica',
+    description: "La flotta ribelle della Nebulosa di Vela attacca la corazzata ORDA NERA. Rampa iperspaziale, orbita, squadriglia di caccia da abbattere, hangar e asteroidi: completa le missioni PATTUGLIA, INTERCETTA e SALTO per lanciare l'assalto finale, attracca due palline per il MULTIBALL e insegui i jackpot. Solo per giocatori PREMIUM.",
+    controls: 'TELEFONO: tocca la meta\' sinistra o destra dello schermo (o i pulsanti in basso) per le palette, tieni premuto LANCIO per caricare la molla. Premere le palette sposta le corsie accese in alto. TASTIERA: FRECCE SX/DX o Z/M per le palette, SPAZIO per lanciare',
+    features: ['RAMPA', 'ORBITA', 'SQUADRIGLIA', 'HANGAR', '3 MISSIONI', 'MULTIBALL', 'JACKPOT', "TIRO D'ASSO", 'MOLTIPLICATORE x5'],
     tier: 'premium',
-    color: '#ffe100',
+    color: '#ff8a00',
     server: 'CAB-03 / EU-WEST',
     capacity: 32,
-    // bumper 100 punti x moltiplicatore (fino a x5): un bot perfetto sta sotto i 200 pt/s
-    maxPointsPerSecond: 1000,
-    basePoints: 10000,
+    // jackpot e super jackpot valgono molto: un bot con riflessi perfetti arriva a ~2000 pt/s
+    maxPointsPerSecond: 3000,
+    basePoints: 100000,
   }),
   'neon-stack': Object.freeze({
     id: 'neon-stack',
