@@ -92,8 +92,6 @@ lobby (app) ──token──► orchestrator ──token──► docker-guard 
 docker compose exec app node src/cli/set-admin.js <username> on
 ```
 
-**Server di esempio.** Il servizio `demo-server` (profilo `games`) mostra il meccanismo: `docker compose up` non lo accende mai, lo accendi e lo spegni dal pannello.
-
 **Aggiungere un gioco vero** (per esempio Dominio Profondo o Shogun, quando decideremo come integrarli):
 
 1. Aggiungi il suo servizio al compose nel profilo `games`, con `restart: "no"` e queste etichette:
@@ -103,7 +101,7 @@ docker compose exec app node src/cli/set-admin.js <username> on
      games-lobby.game: shogun          # deve essere in ALLOWED_GAMES
      games-lobby.title: SHOGUN
    ```
-2. Controlla che l'id sia in `ALLOWED_GAMES` (di default `demo-server,dominio-profondo,shogun,terre-perdute,labirinto,battlesim`).
+2. Controlla che l'id sia in `ALLOWED_GAMES` (di default `dominio-profondo,shogun,terre-perdute,labirinto,battlesim`).
 3. `docker compose --profile games create <servizio>`: il server compare nella Sala macchine.
 
 **Rischio residuo.** Il socket Docker equivale a un accesso root all'host. Qui lo vede solo la guardia, che ha un'allowlist di tre operazioni, un token, nessuna porta esposta e una rete interna raggiungibile solo dall'orchestratore.
