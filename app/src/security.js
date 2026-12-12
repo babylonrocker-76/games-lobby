@@ -94,6 +94,13 @@ export const chatLimiter = makeLimiter({
   keyGenerator: (req) => `u${req.session?.userId ?? ipKeyGenerator(req.ip)}`,
 });
 
+// Messaggi privati: al massimo 20 al minuto per utente (piu' pausa minima e tetto alle
+// conversazioni nuove in dm.js); blocca/sblocca e' raro, va sotto lo stesso limite
+export const dmLimiter = makeLimiter({
+  prefix: 'dm', windowMs: 60_000, limit: 20,
+  keyGenerator: (req) => `u${req.session?.userId ?? ipKeyGenerator(req.ip)}`,
+});
+
 // Pannello amministrazione: per utente
 export const adminLimiter = makeLimiter({
   prefix: 'admin', windowMs: 60_000, limit: 60,

@@ -2,6 +2,7 @@ import { initSecurityPanel } from './security-panel.js';
 import { api, el, toast, fmt, initCsrf } from './common.js';
 import { bindMusicToggle, pauseForGame } from './music.js?v=5';
 import { GAME_MODULES } from './games/index.js';
+import { initDm, openDm } from './dm.js?v=1';
 
 const $ = (id) => document.getElementById(id);
 bindMusicToggle($('music-toggle'));
@@ -261,6 +262,14 @@ async function refreshOnline() {
 let chatLastKey = '';
 const hhmm = (ts) => new Date(ts).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
 
+// il nome degli altri e' un pulsante: apre i messaggi privati con quel giocatore
+function whoTag(user) {
+  if (user === me.user.username) return el('b', { class: 'who', text: user });
+  const b = el('button', { type: 'button', class: 'who who-btn', text: user, title: `Messaggio privato a ${user}` });
+  b.addEventListener('click', () => openDm(user));
+  return b;
+}
+
 function renderChat(messages) {
   // ridisegna solo se qualcosa e' cambiato (nuovi messaggi o cancellazioni)
   const key = messages.map((m) => m.id).join(',');
@@ -275,7 +284,7 @@ function renderChat(messages) {
     const li = el('li', { class: `chat-msg ${m.user === me.user.username ? 'me' : ''}` },
       el('time', { datetime: new Date(m.ts).toISOString(), text: hhmm(m.ts) }),
       el('span', { class: `tier ${m.role}`, text: ROLE_LABEL[m.role] || 'GUEST' }),
-      el('b', { class: 'who', text: m.user }),
+      whoTag(m.user),
       el('span', { class: 'txt', text: m.text }));
     if (me.user.isAdmin) {
       const del = el('button', { class: 'chat-del', type: 'button', title: 'Cancella messaggio', text: '✕' });
@@ -379,6 +388,7 @@ async function main() {
     setInterval(refreshOnline, 10_000);
   }
   initChat();
+  initDm(me.user, ROLE_LABEL);
 
   const locked = new URLSearchParams(window.location.search).get('locked');
   if (locked) toast('Questo cabinato e\' riservato ai giocatori PREMIUM.');
