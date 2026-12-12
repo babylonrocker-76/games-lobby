@@ -27,18 +27,19 @@ export const GAMES = Object.freeze({
     maxPointsPerSecond: 40,
     basePoints: 0,
   }),
-  'orbit-guard': Object.freeze({
-    id: 'orbit-guard',
-    title: 'ORBIT GUARD',
-    tagline: 'Proteggi il nucleo pulsante',
-    description: 'Ruota lo scudo orbitale per respingere le particelle che convergono sul nucleo. Solo per giocatori PREMIUM.',
-    controls: 'FRECCE SX/DX / A-D, mouse o pulsanti touch in basso',
+  'midnight-flip': Object.freeze({
+    id: 'midnight-flip',
+    title: 'MIDNIGHT FLIP',
+    tagline: 'Il flipper di mezzanotte',
+    description: 'Flipper pensato per lo smartphone. Lancia la pallina, tienila in gioco con le palette, fai suonare i bumper e accendi le tre corsie in alto per far salire il moltiplicatore fino a x5. Solo per giocatori PREMIUM.',
+    controls: 'TELEFONO: tocca la meta\' sinistra o destra dello schermo (o i pulsanti in basso) per le palette, tieni premuto LANCIO per caricare la molla. TASTIERA: FRECCE SX/DX o Z/M per le palette, SPAZIO per lanciare',
     tier: 'premium',
     color: '#ffe100',
     server: 'CAB-03 / EU-WEST',
     capacity: 32,
-    maxPointsPerSecond: 50,
-    basePoints: 0,
+    // bumper 100 punti x moltiplicatore (fino a x5): un bot perfetto sta sotto i 200 pt/s
+    maxPointsPerSecond: 1000,
+    basePoints: 10000,
   }),
   'neon-stack': Object.freeze({
     id: 'neon-stack',

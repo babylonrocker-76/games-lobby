@@ -1,7 +1,7 @@
 import { api, el, fmt, toast, initCsrf } from './common.js';
 import { bindMusicToggle, pauseForGame, resumeAfterGame } from './music.js?v=5';
-import { GAME_MODULES } from './games/index.js?v=3';
-import { wantsTouchPad, mountTouchPad } from './touch-pad.js?v=1';
+import { GAME_MODULES } from './games/index.js?v=4';
+import { wantsTouchPad, mountTouchPad } from './touch-pad.js?v=2';
 
 const $ = (id) => document.getElementById(id);
 bindMusicToggle($('music-toggle'));
