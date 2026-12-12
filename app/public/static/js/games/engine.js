@@ -30,6 +30,7 @@ export class Input {
     on(window, 'keydown', (e) => {
       if (GAME_KEYS.has(e.key) || GAME_KEYS.has(e.code)) e.preventDefault();
       if (!this.keys.has(e.code)) this.pressed.add(e.code);
+      if (GAME_KEYS.has(e.key) || GAME_KEYS.has(e.code) || /^Key[AD]$/.test(e.code)) this.pointer.active = false; // tasti (o pulsantiera) vincono sul puntatore
       this.keys.add(e.code);
     });
     on(window, 'keyup', (e) => this.keys.delete(e.code));

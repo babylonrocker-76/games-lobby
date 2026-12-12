@@ -210,7 +210,7 @@ button { font-family: inherit; cursor: pointer; }
 
 /* giochi verticali pensati per il telefono (NEON STACK, VOID SIEGE) */
 .screen-frame.portrait { width: fit-content; max-width: 100%; margin: 0 auto; }
-.screen-frame.portrait canvas { aspect-ratio: 9 / 16; width: min(100%, calc((100dvh - 140px) * 9 / 16)); min-width: 260px; height: auto; margin: 0 auto; }
+.screen-frame.portrait canvas { aspect-ratio: var(--ar, .5625); width: min(100%, calc((100dvh - 140px) * var(--ar, .5625))); min-width: 260px; height: auto; margin: 0 auto; }
 body.play-portrait .play-main { grid-template-columns: auto 280px; justify-content: center; }
 body.play-portrait .screen-frame, body.play-portrait canvas { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 body.play-portrait { overscroll-behavior: none; }
@@ -220,8 +220,22 @@ body.play-portrait { overscroll-behavior: none; }
   body.play-portrait .screen-frame { border-width: 2px; border-radius: 10px; padding: .35rem; }
   body.play-portrait .overlay { inset: .35rem; }
   body.play-portrait .hud { font-size: .6rem; margin-bottom: .35rem; }
-  .screen-frame.portrait canvas { width: min(100%, calc((100dvh - 70px) * 9 / 16)); min-width: 0; }
+  .screen-frame.portrait canvas { width: min(100%, calc((100dvh - 70px) * var(--ar, .5625))); min-width: 0; }
+  body.has-pad .screen-frame.portrait canvas { width: min(100%, calc((100dvh - 135px) * var(--ar, .5625))); }
+  body.has-pad .play-main { padding: .4rem .3rem 1.5rem; }
+  body.has-pad .screen-frame { padding: .35rem; border-width: 2px; }
+  body.has-pad .overlay { inset: .35rem; }
 }
+
+/* pulsantiera touch sotto lo schermo (telefono e tablet), uguale per tutti i giochi */
+.touch-pad { display: flex; gap: .45rem; margin-top: .45rem; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.pad-btn { --c: var(--cyan); flex: 1 1 0; min-width: 0; height: 80px; display: grid; place-items: center; padding: 0;
+  border: 2px solid var(--c); border-radius: 14px; background: rgba(255,255,255,.05); color: #fff;
+  font-family: var(--pixel); font-size: .7rem; letter-spacing: .1em; touch-action: none; -webkit-tap-highlight-color: transparent; cursor: pointer; }
+.pad-btn.wide { flex-grow: 2; }
+.pad-btn svg { width: 30px; height: 30px; fill: #fff; }
+.pad-btn.on { background: color-mix(in srgb, var(--c) 70%, #000); border-width: 4px; box-shadow: 0 0 14px var(--c); }
+@media (max-width: 380px) { .pad-btn { height: 70px; } .pad-btn svg { width: 24px; height: 24px; } }
 
 /* ---------- 404 ---------- */
 .notfound { min-height: 100vh; display: grid; place-content: center; text-align: center; gap: 1.5rem; }

@@ -1,8 +1,17 @@
 // NEON STACK - gioco originale a blocchi che cadono, pensato prima di tutto per lo smartphone.
-// Incastra i pezzi, completa le righe, sali di livello. Comandi: gesti sul pozzo o pulsanti in basso.
+// Incastra i pezzi, completa le righe, sali di livello. Comandi: gesti sul pozzo o pulsantiera touch (TOUCH_PAD).
 import { createLoop, Input, glow, noGlow, sfx, bindPointers, buzz } from './engine.js';
 
-export const SIZE = Object.freeze({ w: 450, h: 800 });
+export const SIZE = Object.freeze({ w: 450, h: 684 });
+// pulsantiera touch sotto lo schermo (play.js): ogni tasto simula un tasto della tastiera
+export const TOUCH_PAD = Object.freeze([
+  { code: 'ArrowLeft', icon: 'left', color: '#00f0ff' },
+  { code: 'ArrowRight', icon: 'right', color: '#00f0ff' },
+  { code: 'ArrowDown', icon: 'down', color: '#c042ff' },
+  { code: 'Space', icon: 'drop', color: '#ff2bd6' },
+  { code: 'ArrowUp', icon: 'rotate', color: '#ffe100' },
+  { code: 'KeyC', label: 'HOLD', color: '#c042ff' },
+]);
 const SW = SIZE.w;
 const SH = SIZE.h;
 
@@ -17,8 +26,6 @@ const BW = COLS * CELL;
 const BH = ROWS * CELL;
 const PX = BX + BW + 14; // colonna laterale
 const PW = SW - PX - 10;
-const BAR_Y = BY + BH + 14; // barra dei pulsanti
-const BAR_H = SH - BAR_Y - 8;
 
 const PIECES = {
   I: { color: '#00f0ff', m: [[0, 0, 0, 0], [1, 1, 1, 1], [0, 0, 0, 0], [0, 0, 0, 0]] },
@@ -37,12 +44,6 @@ const rotCW = (m) => m.map((row, i) => row.map((_, j) => m[m.length - 1 - j][i])
 const rotCCW = (m) => m.map((row, i) => row.map((_, j) => m[j][m.length - 1 - i]));
 const gravityFor = (level) => Math.max(0.06, 0.9 * 0.82 ** (level - 1));
 
-const BUTTONS = (() => {
-  const keys = ['left', 'right', 'soft', 'hard', 'rotate'];
-  const gap = 8;
-  const bw = (SW - 20 - gap * (keys.length - 1)) / keys.length;
-  return keys.map((k, i) => ({ key: k, x: 10 + i * (bw + gap), y: BAR_Y, w: bw, h: BAR_H }));
-})();
 const HOLD_BOX = { x: PX, y: BY, w: PW, h: 96 };
 
 // ------------------------------ disegno ------------------------------------
@@ -85,34 +86,6 @@ function backdrop(ctx, w, h, t) {
   for (let y = -40 + off; y < h; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
 }
 
-function drawIcon(ctx, key, cx, cy, r) {
-  ctx.fillStyle = '#fff'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  ctx.beginPath();
-  if (key === 'left') { ctx.moveTo(cx - r, cy); ctx.lineTo(cx + r * 0.6, cy - r); ctx.lineTo(cx + r * 0.6, cy + r); ctx.fill(); }
-  else if (key === 'right') { ctx.moveTo(cx + r, cy); ctx.lineTo(cx - r * 0.6, cy - r); ctx.lineTo(cx - r * 0.6, cy + r); ctx.fill(); }
-  else if (key === 'soft') { ctx.moveTo(cx, cy + r * 0.8); ctx.lineTo(cx - r, cy - r * 0.6); ctx.lineTo(cx + r, cy - r * 0.6); ctx.fill(); }
-  else if (key === 'hard') {
-    ctx.moveTo(cx, cy + r * 0.35); ctx.lineTo(cx - r, cy - r); ctx.lineTo(cx + r, cy - r); ctx.fill();
-    ctx.fillRect(cx - r, cy + r * 0.6, r * 2, r * 0.35);
-  } else if (key === 'rotate') {
-    ctx.arc(cx, cy, r * 0.8, Math.PI * 0.9, Math.PI * 2.25); ctx.stroke();
-    const a = Math.PI * 2.25; const ex = cx + Math.cos(a) * r * 0.8; const ey = cy + Math.sin(a) * r * 0.8;
-    ctx.beginPath(); ctx.moveTo(ex + 9, ey - 6); ctx.lineTo(ex - 3, ey + 10); ctx.lineTo(ex - 9, ey - 8); ctx.fill();
-  }
-}
-
-const BTN_COLORS = { left: '#00f0ff', right: '#00f0ff', soft: '#c042ff', hard: '#ff2bd6', rotate: '#ffe100' };
-function drawButtons(ctx, held) {
-  for (const b of BUTTONS) {
-    const on = held.has(b.key);
-    const col = BTN_COLORS[b.key];
-    ctx.fillStyle = on ? shade(col, -0.25) : 'rgba(255,255,255,0.05)';
-    ctx.strokeStyle = col; ctx.lineWidth = on ? 4 : 2;
-    ctx.beginPath(); ctx.roundRect(b.x, b.y, b.w, b.h, 14); ctx.fill(); ctx.stroke();
-    drawIcon(ctx, b.key, b.x + b.w / 2, b.y + b.h / 2, 15);
-  }
-}
-
 function label(ctx, text, x, y, color = '#00f0ff', size = 13, align = 'left') {
   ctx.font = `${size}px "Press Start 2P", monospace`;
   ctx.textAlign = align; ctx.textBaseline = 'top';
@@ -149,7 +122,6 @@ export function createGame(canvas, hooks) {
     dir: 0, das: 0, soft: false, shake: 0, flash: 0,
     fx: [], texts: [],
   };
-  const held = new Set(); // pulsanti premuti
 
   const nextType = () => {
     if (!s.bag.length) {
@@ -320,13 +292,6 @@ export function createGame(canvas, hooks) {
   const pointers = bindPointers(canvas, SW, SH, {
     down(p) {
       if (s.over) return;
-      const b = BUTTONS.find((bb) => inRect(p, { x: bb.x - 4, y: bb.y - 10, w: bb.w + 8, h: bb.h + 18 }));
-      if (b) {
-        p.btn = b.key; held.add(b.key);
-        if (b.key === 'rotate' && playing()) rotate(true);
-        if (b.key === 'hard' && playing()) hardDrop();
-        return;
-      }
       if (inRect(p, HOLD_BOX)) { if (playing()) holdPiece(); p.used = true; return; }
       p.board = true; p.ax = p.x; p.ay = p.y; p.moved = false;
     },
@@ -342,7 +307,6 @@ export function createGame(canvas, hooks) {
       } else if (p.ay - p.y > 28) p.ay = p.y;
     },
     up(p, cancelled) {
-      if (p.btn) { if (![...pointers.active.values()].some((q) => q.btn === p.btn)) held.delete(p.btn); return; }
       if (!p.board || cancelled || !playing()) return;
       const dt = performance.now() - p.t0;
       const dx = p.x - p.x0; const dy = p.y - p.y0;
@@ -380,8 +344,8 @@ export function createGame(canvas, hooks) {
     if (!s.piece) { input.endFrame(); return; }
 
     // movimento laterale con ripetizione automatica (DAS)
-    const left = input.isDown('ArrowLeft', 'KeyA') || held.has('left');
-    const right = input.isDown('ArrowRight', 'KeyD') || held.has('right');
+    const left = input.isDown('ArrowLeft', 'KeyA');
+    const right = input.isDown('ArrowRight', 'KeyD');
     const dir = left === right ? 0 : (left ? -1 : 1);
     let stepped = 0;
     if (dir !== s.dir) {
@@ -396,7 +360,7 @@ export function createGame(canvas, hooks) {
     if (stepped !== 1 && input.wasPressed('ArrowRight', 'KeyD')) move(1);
 
     // gravita'
-    const soft = input.isDown('ArrowDown', 'KeyS') || held.has('soft');
+    const soft = input.isDown('ArrowDown', 'KeyS');
     const interval = soft ? Math.min(gravityFor(s.level), 0.035) : gravityFor(s.level);
     s.fall += dt;
     while (s.fall >= interval && s.piece) {
@@ -496,7 +460,6 @@ export function createGame(canvas, hooks) {
     }
     ctx.globalAlpha = 1;
 
-    drawButtons(ctx, held);
     ctx.restore();
   }
 
@@ -505,7 +468,7 @@ export function createGame(canvas, hooks) {
   render();
   return {
     start: () => loop.start(),
-    stop: () => { loop.stop(); held.clear(); },
+    stop: () => loop.stop(),
     destroy: () => { loop.stop(); input.destroy(); pointers.destroy(); },
   };
 }

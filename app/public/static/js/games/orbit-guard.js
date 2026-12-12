@@ -2,6 +2,12 @@
 // Le particelle viola vanno bloccate; quelle verdi sono energia: lasciale passare per ricaricare il nucleo.
 import { W, H, createLoop, Input, glow, noGlow, sfx } from './engine.js';
 
+// pulsantiera touch sotto lo schermo (play.js): ogni tasto simula un tasto della tastiera
+export const TOUCH_PAD = Object.freeze([
+  { code: 'ArrowLeft', icon: 'left', color: '#00f0ff' },
+  { code: 'ArrowRight', icon: 'right', color: '#00f0ff' },
+]);
+
 const CX = W / 2;
 const CY = H / 2;
 const SHIELD_R = 92;
