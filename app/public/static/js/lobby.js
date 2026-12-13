@@ -48,6 +48,49 @@ const adminOnlyFor = (game) => game.tier === 'admin' && !isAdmin();
 
 const isSoon = (game) => game.status === 'coming-soon';
 
+// ------------------------ sezioni apri/chiudi -------------------------------
+// Ogni sezione ha un pulsante nell'intestazione; lo stato resta salvato nel browser.
+const FOLD_KEY = 'lobby.folded.v1';
+const folded = (() => { try { return new Set(JSON.parse(localStorage.getItem(FOLD_KEY) || '[]')); } catch { return new Set(); } })();
+const foldables = new Map();
+const saveFolded = () => { try { localStorage.setItem(FOLD_KEY, JSON.stringify([...folded])); } catch { /* storage pieno o bloccato */ } };
+
+function setFolded(key, on) {
+  const f = foldables.get(key);
+  if (!f) return;
+  if (on) folded.add(key); else folded.delete(key);
+  f.section.classList.toggle('folded', on);
+  f.btn.setAttribute('aria-expanded', String(!on));
+  f.btn.title = on ? 'Apri la sezione' : 'Chiudi la sezione';
+  saveFolded();
+  updateFoldAll();
+}
+
+function makeFoldable(section, head, key) {
+  const title = head.querySelector('h2');
+  const btn = el('button', { type: 'button', class: 'fold-btn', 'aria-controls': section.id, 'aria-label': `Apri o chiudi ${title?.textContent || 'sezione'}` },
+    el('span', { class: 'fold-ico', 'aria-hidden': 'true', text: '\u25BC' }));
+  head.classList.add('foldable');
+  head.prepend(btn);
+  // anche il titolo apre/chiude (ma non i link o gli altri pulsanti dell'intestazione)
+  head.addEventListener('click', (e) => {
+    if (e.target.closest('a, input') || (e.target.closest('button') && e.target.closest('button') !== btn)) return;
+    setFolded(key, !folded.has(key));
+  });
+  foldables.set(key, { section, btn });
+  setFolded(key, folded.has(key));
+}
+
+// "CHIUDI TUTTI / APRI TUTTI" agisce solo sui gruppi di giochi
+let foldAllBtn = null;
+function updateFoldAll() {
+  if (!foldAllBtn) return;
+  const cats = [...foldables.keys()].filter((k) => k.startsWith('cat-'));
+  const allFolded = cats.length > 0 && cats.every((k) => folded.has(k));
+  foldAllBtn.textContent = allFolded ? '\u25BC APRI TUTTI' : '\u25B2 CHIUDI TUTTI';
+  foldAllBtn.dataset.open = allFolded ? '1' : '';
+}
+
 // ------------------------ gruppi per tipologia ------------------------------
 // Ogni tipologia ha un titolo e la sua griglia di schede; un gioco senza tipologia
 // nota (es. lobby nuova con dati vecchi) finisce in "ALTRI GIOCHI".
@@ -75,8 +118,18 @@ function buildGroups(categories, list) {
     groups.set(cat.id, grid);
     const link = el('a', { class: 'cat-chip', href: `#cat-${cat.id}` }, cat.title, el('b', { text: String(count) }));
     link.style.setProperty('--cc', cat.color || '#00f0ff');
+    // la scorciatoia riapre il gruppo se era chiuso
+    link.addEventListener('click', () => setFolded(`cat-${cat.id}`, false));
     nav.append(link);
+    makeFoldable(group, head, `cat-${cat.id}`);
   }
+  foldAllBtn = el('button', { type: 'button', class: 'cat-chip fold-all' });
+  foldAllBtn.addEventListener('click', () => {
+    const open = foldAllBtn.dataset.open === '1';
+    for (const k of foldables.keys()) if (k.startsWith('cat-')) setFolded(k, !open);
+  });
+  nav.append(foldAllBtn);
+  updateFoldAll();
 }
 
 const groupFor = (game) => groups.get(game.category) || groups.get('altri') || $('games');
@@ -358,6 +411,9 @@ async function deleteChat(id, btn) {
 
 function initChat() {
   $('chat-panel').hidden = false;
+  makeFoldable($('chat-panel'), $('chat-panel').querySelector('.admin-head'), 'chat');
+  // MESSAGGI in alto o un nome cliccato: la chat si riapre
+  $('dm-toggle').addEventListener('click', () => setFolded('chat', false));
   const form = $('chat-form');
   const input = $('chat-input');
   const count = $('chat-count');
@@ -426,6 +482,7 @@ async function main() {
 
   if (me.user.isAdmin) {
     $('admin-panel').hidden = false;
+    makeFoldable($('admin-panel'), $('admin-panel').querySelector('.admin-head'), 'admin');
     refreshServers();
     refreshOnline();
     setInterval(refreshServers, 10_000);
