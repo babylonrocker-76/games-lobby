@@ -309,7 +309,11 @@ Variabili opzionali in `.env`: `SHOGUN_PROXY_PORT` (default 8444), `SHOGUN_UPSTR
 
 ## Colonna sonora
 
-"Midnight Coin" è un brano lo-fi jazz notturno **originale**, composto e sintetizzato da zero in `tools/music/render.py`: 64 battute a 78 BPM con swing, in Fa minore (intro, strofa, ritornello, break, ritornello finale, outro), armonie jazz (maj9#11, m11, 13, ii-V), spazzole e ride, contrabbasso walking, piano elettrico con tremolo, vibrafono, fiato sintetico soffuso, pad, sidechain, wow & flutter, vinile. Il render offline viene servito come `static/audio/midnight-coin.ogg` (Opus) o `.mp3` e suonato in loop senza stacchi con la Web Audio API; se il file non è disponibile la pagina usa il sintetizzatore in tempo reale. Per rigenerarlo: `./tools/music/build.sh`.
+"Midnight Coin" è un brano lo-fi jazz notturno **originale**, composto e sintetizzato da zero in `tools/music/render.py`: 64 battute a 78 BPM con swing, in Fa minore (intro, strofa, ritornello, break, ritornello finale, outro), armonie jazz (maj9#11, m11, 13, ii-V), spazzole e ride, contrabbasso walking, piano elettrico con tremolo, vibrafono, fiato sintetico soffuso, pad, sidechain, wow & flutter, vinile. 
+
+"Midnight Groove" è il secondo brano, sorella di Midnight Coin: stesso suono lo-fi notturno in Fa minore ma più ritmato e funky, composto e sintetizzato da zero in `tools/music/render_funk.py`: 64 battute a 94 BPM con crome dritte, cassa sincopata, rullante con ghost notes, charleston a sedicesimi, clap e tamburello, basso elettrico a dita con note stoppate, clavinet, chitarra "chicken scratch" col wah, stab di fiati; il tema del ritornello è quello di Midnight Coin, reso staccato.
+
+I due brani sono serviti come `static/audio/<nome>.ogg` (Opus) o `.mp3` e suonati uno dopo l'altro in scaletta con la Web Audio API (ognuno è un loop senza stacchi); il player della home mostra il titolo del brano in corso e il browser ricorda a quale brano eri arrivato. Se un file non è disponibile la pagina usa l'altro brano o, in mancanza di entrambi, il sintetizzatore in tempo reale. Per rigenerarli: `./tools/music/build.sh` (oppure `./tools/music/build.sh groove` per uno solo).
 
 ## Sicurezza
 

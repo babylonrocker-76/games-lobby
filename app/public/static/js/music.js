@@ -1,6 +1,6 @@
 // ===========================================================================
 // NEON NIGHT ARCADE - musica di sottofondo ORIGINALE (nessun brano esistente).
-// Il brano principale e' un file generato offline (vedi TrackPlayer in fondo);
+// I brani sono file generati offline (vedi TrackPlayer in fondo);
 // il motore qui sotto, sintetizzato in tempo reale, resta come riserva. Pad synth detunati, basso, batteria drum-machine,
 // arpeggio con delay, wow & flutter da nastro e crepitio di vinile.
 // ===========================================================================
@@ -348,33 +348,51 @@ class LofiEngine {
 }
 
 // ---------------------------------------------------------------------------
-// Brano principale: "Midnight Coin" v3, composto e sintetizzato offline
-// (tools/music/render.py) e servito come file audio dallo stesso sito.
-// Riprodotto in loop senza stacchi con la Web Audio API. Se il file non si
-// carica, si ripiega sul motore in tempo reale qui sopra.
+// Scaletta: due brani originali composti e sintetizzati offline e serviti come
+// file audio dallo stesso sito, suonati uno dopo l'altro (A, B, A, B...) con la
+// Web Audio API. Ogni brano e' un loop senza stacchi, quindi il passaggio
+// dall'uno all'altro e' pulito. Il brano in corso viene ricordato tra una visita
+// e l'altra. Se un file non si carica, si ripiega sul motore in tempo reale qui sopra.
+//   - "Midnight Coin" v3   (tools/music/render.py)      lo-fi jazz notturno
+//   - "Midnight Groove" v1 (tools/music/render_funk.py) stesso suono, piu' funky
 // ---------------------------------------------------------------------------
-const TRACK_VERSION = 3;
+const TRACKS = [
+  { file: 'midnight-coin', title: 'MIDNIGHT COIN', version: 3 },
+  { file: 'midnight-groove', title: 'MIDNIGHT GROOVE', version: 1 },
+];
+const TRACK_KEY = 'nna-music-track';
 const VOLUME = 0.6;
+
+function savedTrack() {
+  try {
+    const i = Number(localStorage.getItem(TRACK_KEY));
+    return Number.isInteger(i) && i >= 0 && i < TRACKS.length ? i : 0;
+  } catch { return 0; }
+}
 
 class TrackPlayer {
   constructor() {
     this.ctx = null;
-    this.buffer = null;
-    this.loading = null;
+    this.buffers = new Map();   // indice brano -> AudioBuffer
+    this.loading = new Map();   // indice brano -> Promise
+    this.index = savedTrack();
     this.source = null;
-    this.offset = 0;        // posizione (s) da cui riprendere
+    this.offset = 0;        // posizione (s) da cui riprendere il brano corrente
     this.startedAt = 0;
     this.playing = false;
     this.fallback = null;
     this.gen = 0;
     this.listeners = new Set();
+    this.trackListeners = new Set();
   }
 
-  _url() {
+  get track() { return TRACKS[this.index]; }
+
+  _url(i) {
     const a = document.createElement('audio');
     const opus = a.canPlayType('audio/ogg; codecs="opus"');
     const ext = opus === 'probably' || opus === 'maybe' ? 'ogg' : 'mp3';
-    return `/static/audio/midnight-coin.${ext}?v=${TRACK_VERSION}`;
+    return `/static/audio/${TRACKS[i].file}.${ext}?v=${TRACKS[i].version}`;
   }
 
   _build() {
@@ -389,19 +407,66 @@ class TrackPlayer {
     this.master.connect(this.ctx.destination);
   }
 
-  async _load() {
-    if (this.buffer) return this.buffer;
-    if (!this.loading) {
-      this.loading = (async () => {
-        const res = await fetch(this._url(), { credentials: 'same-origin' });
+  _load(i) {
+    if (this.buffers.has(i)) return Promise.resolve(this.buffers.get(i));
+    if (!this.loading.has(i)) {
+      const p = (async () => {
+        const res = await fetch(this._url(i), { credentials: 'same-origin' });
         if (!res.ok) throw new Error(`audio ${res.status}`);
         const data = await res.arrayBuffer();
         // forma a callback per i Safari piu' vecchi
-        this.buffer = await new Promise((ok, ko) => this.ctx.decodeAudioData(data, ok, ko));
-        return this.buffer;
+        const buf = await new Promise((ok, ko) => this.ctx.decodeAudioData(data, ok, ko));
+        this.buffers.set(i, buf);
+        return buf;
       })();
+      p.catch(() => this.loading.delete(i));   // un errore non resta in cache: si puo' riprovare
+      this.loading.set(i, p);
     }
-    return this.loading;
+    return this.loading.get(i);
+  }
+
+  _setTrack(i) {
+    this.index = i;
+    this.offset = 0;
+    try { localStorage.setItem(TRACK_KEY, String(i)); } catch { /* storage non disponibile */ }
+    for (const fn of this.trackListeners) fn(this.track);
+  }
+
+  // suona il brano corrente da this.offset; alla fine passa al successivo
+  _play(buf) {
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(this.master);
+    const now = this.ctx.currentTime;
+    const off = this.offset % buf.duration;
+    src.start(now, off);
+    this.startedAt = now - off;
+    this.source = src;
+    // intanto prepara il brano successivo, cosi' il cambio e' immediato
+    this._load((this.index + 1) % TRACKS.length).catch(() => {});
+    src.onended = () => {
+      if (this.source !== src || !this.playing) return;   // fermato a mano
+      this.source = null;
+      this._next();
+    };
+  }
+
+  async _next() {
+    const gen = this.gen;
+    const nextIndex = (this.index + 1) % TRACKS.length;
+    let buf;
+    try {
+      buf = await this._load(nextIndex);
+    } catch {
+      buf = this.buffers.get(this.index);    // il successivo non c'e': ripete il brano corrente
+      if (!buf) return;
+      this.offset = 0;
+      if (this.playing && gen === this.gen) this._play(buf);
+      return;
+    }
+    if (!this.playing || gen !== this.gen) return;
+    this._setTrack(nextIndex);
+    this._play(buf);
   }
 
   async start() {
@@ -411,11 +476,16 @@ class TrackPlayer {
     this.playing = true;
     const gen = ++this.gen;                  // evita due sorgenti se si preme on/off durante il caricamento
     this._emit();
+    let buf;
     try {
       await this.ctx.resume();
-      await this._load();
+      buf = await this._load(this.index).catch(() => {
+        // brano corrente non disponibile: prova l'altro
+        this._setTrack((this.index + 1) % TRACKS.length);
+        return this._load(this.index);
+      });
     } catch {
-      // file non disponibile: motore sintetizzato in tempo reale
+      // nessun file disponibile: motore sintetizzato in tempo reale
       this.playing = false;
       this.fallback = new LofiEngine();
       this.fallback.onChange(() => this._emit());
@@ -423,14 +493,8 @@ class TrackPlayer {
       return;
     }
     if (!this.playing || gen !== this.gen) return;   // spento (o riavviato) mentre caricava
-    const src = this.ctx.createBufferSource();
-    src.buffer = this.buffer;
-    src.loop = true;
-    src.connect(this.master);
+    this._play(buf);
     const now = this.ctx.currentTime;
-    src.start(now, this.offset % this.buffer.duration);
-    this.startedAt = now - this.offset;
-    this.source = src;
     this.master.gain.cancelScheduledValues(now);
     this.master.gain.setValueAtTime(this.master.gain.value, now);
     this.master.gain.linearRampToValueAtTime(VOLUME, now + 1.8);
@@ -443,7 +507,7 @@ class TrackPlayer {
     this._emit();
     if (!this.source) return;
     const now = this.ctx.currentTime;
-    this.offset = (now - this.startedAt) % this.buffer.duration;
+    this.offset = Math.min(now - this.startedAt, this.source.buffer.duration);
     this.master.gain.cancelScheduledValues(now);
     this.master.gain.setValueAtTime(this.master.gain.value, now);
     this.master.gain.linearRampToValueAtTime(0, now + 0.5);
@@ -463,6 +527,7 @@ class TrackPlayer {
   }
 
   onChange(fn) { this.listeners.add(fn); }
+  onTrack(fn) { this.trackListeners.add(fn); fn(this.track); }
   _emit() { const on = this.isPlaying; for (const fn of this.listeners) fn(on); }
 }
 
@@ -474,6 +539,8 @@ export const music = {
   stop: () => player.stop(),
   levels: (out) => player.levels(out),
   onChange: (fn) => player.onChange(fn),
+  // titolo del brano in corso: fn({ title }) subito e a ogni cambio brano
+  onTrack: (fn) => player.onTrack(fn),
 };
 
 // ---------------------------------------------------------------------------
@@ -519,6 +586,8 @@ function savePref(on) {
 // dell'utente: se la preferenza e' "on", la musica parte al primo click/tasto.
 export function bindMusicToggle(button) {
   const label = button.querySelector('[data-music-label]');
+  const title = button.querySelector('[data-music-track]');
+  if (title) music.onTrack((t) => { title.textContent = t.title; });
   const render = (on) => {
     button.setAttribute('aria-pressed', String(on));
     if (label) label.textContent = on ? 'MUSICA: ON' : 'MUSICA: OFF';
