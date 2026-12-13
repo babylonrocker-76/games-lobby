@@ -54,6 +54,23 @@ export const GAMES = Object.freeze({
     maxPointsPerSecond: 6000,
     basePoints: 200000,
   }),
+  'fronte-di-fuoco': Object.freeze({
+    id: 'fronte-di-fuoco',
+    category: 'arcade',
+    title: 'FRONTE DI FUOCO',
+    tagline: 'Flipper di guerra a due piani + battaglia aerea',
+    description: "La Brigata Falco difende la valle di Kastra dalla Legione di Ferro. Tre piani di gioco: la VALLE (trincea con radar, plotone, bunker e un carro armato che pattuglia), la FORTEZZA in alto (sfonda il portone, conquista la bandiera, fai saltare la polveriera) e il CIELO, una battaglia aerea dove piloti il caccia e abbatti stormi, bombardieri, contraeree e la fortezza volante COLOSSO. Sei operazioni, medaglie, BOMBARDAMENTO a 4 palline, CONTRATTACCO, offensiva finale e gradi da RECLUTA a GENERALE.",
+    controls: "TELEFONO: tocca la meta' sinistra o destra dello schermo (o i pulsanti in basso) per le palette, tieni premuto LANCIO per caricare la molla. Nella BATTAGLIA AEREA le palette virano a sinistra e a destra, si spara da soli, LANCIO (o due dita insieme) sgancia la bomba. TASTIERA: FRECCE SX/DX o Z/M, SPAZIO",
+    features: ['2 PIANI + CIELO', 'BATTAGLIA AEREA', 'BOSS COLOSSO', 'CARRO MOBILE', 'PORTONE E BANDIERA', 'POLVERIERA', '6 OPERAZIONI', 'BOMBARDAMENTO A 4 PALLINE', 'CONTRATTACCO', 'COMBO', 'GRADI'],
+    tier: 'guest',
+    color: '#ff6a1f',
+    server: 'CAB-06 / EU-SOUTH',
+    capacity: 32,
+    // simulazioni con un bot dai riflessi perfetti (mezz'ora senza perdere palline): 2500-10000 pt/s di media,
+    // picchi nei multiball e ai livelli alti; un giocatore vero resta ben sotto
+    maxPointsPerSecond: 12000,
+    basePoints: 300000,
+  }),
   'neon-stack': Object.freeze({
     id: 'neon-stack',
     category: 'arcade',

@@ -4,6 +4,7 @@ import * as synthRunner from './synth-runner.js';
 import * as armataStellare from './armata-stellare.js?v=3';
 import * as neonStack from './neon-stack.js';
 import * as voidSiege from './void-siege.js';
+import * as fronteDiFuoco from './fronte-di-fuoco.js?v=1';
 
 export const GAME_MODULES = Object.freeze({
   'star-catcher': starCatcher,
@@ -11,4 +12,5 @@ export const GAME_MODULES = Object.freeze({
   'armata-stellare': armataStellare,
   'neon-stack': neonStack,
   'void-siege': voidSiege,
+  'fronte-di-fuoco': fronteDiFuoco,
 });
