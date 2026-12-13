@@ -1,5 +1,5 @@
 // Tipologie della lobby, nell'ordine in cui compaiono. Ogni gioco DEVE avere un campo
-// category con uno di questi id (controllato all'avvio): un nuovo flipper va in 'arcade'.
+// category con uno di questi id (senza, finisce in "ALTRI GIOCHI"): un nuovo flipper va in 'arcade'.
 export const CATEGORIES = Object.freeze([
   Object.freeze({ id: 'arcade', title: 'ARCADE', subtitle: 'Partite veloci, punteggi e classifiche', color: '#ff2bd6' }),
   Object.freeze({ id: 'strategia', title: 'STRATEGIA', subtitle: 'Giochi da tavolo, conquista e battaglie a turni', color: '#e0b84a' }),
@@ -221,7 +221,8 @@ export const GAME_IDS = Object.keys(GAMES);
 
 const CATEGORY_IDS = new Set(CATEGORIES.map((c) => c.id));
 for (const id of GAME_IDS) {
-  if (!CATEGORY_IDS.has(GAMES[id].category)) throw new Error(`[games] ${id}: category mancante o non valida (${GAMES[id].category})`);
+  // non blocca l'avvio: la lobby lo mostra in "ALTRI GIOCHI" finche' non si aggiunge la tipologia
+  if (!CATEGORY_IDS.has(GAMES[id].category)) console.warn(`[games] ${id}: category mancante o non valida (${GAMES[id].category}), finisce in ALTRI GIOCHI`);
 }
 
 // Giochi ESTERNI: girano come servizio a parte e la lobby li apre in una nuova scheda.
