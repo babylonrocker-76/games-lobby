@@ -48,6 +48,39 @@ const adminOnlyFor = (game) => game.tier === 'admin' && !isAdmin();
 
 const isSoon = (game) => game.status === 'coming-soon';
 
+// ------------------------ gruppi per tipologia ------------------------------
+// Ogni tipologia ha un titolo e la sua griglia di schede; un gioco senza tipologia
+// nota (es. lobby nuova con dati vecchi) finisce in "ALTRI GIOCHI".
+const groups = new Map();
+
+function buildGroups(categories, list) {
+  const cats = [...(categories || [])];
+  if (list.some((g) => !cats.some((c) => c.id === g.category))) {
+    cats.push({ id: 'altri', title: 'ALTRI GIOCHI', subtitle: '', color: '#00f0ff' });
+  }
+  const nav = el('nav', { class: 'cat-nav', 'aria-label': 'Tipologie di gioco' });
+  const box = $('games');
+  box.replaceChildren(nav);
+  for (const cat of cats) {
+    const count = list.filter((g) => (cats.some((c) => c.id === g.category) ? g.category : 'altri') === cat.id).length;
+    if (!count) continue;
+    const head = el('header', { class: 'cat-head' },
+      el('h2', { id: `cat-title-${cat.id}`, text: cat.title }),
+      el('span', { class: 'cat-count', text: `${count} ${count === 1 ? 'GIOCO' : 'GIOCHI'}` }));
+    if (cat.subtitle) head.append(el('p', { text: cat.subtitle }));
+    const grid = el('div', { class: 'cat-games' });
+    const group = el('section', { class: 'cat-group', id: `cat-${cat.id}`, 'aria-labelledby': `cat-title-${cat.id}` }, head, grid);
+    group.style.setProperty('--cc', cat.color || '#00f0ff');
+    box.append(group);
+    groups.set(cat.id, grid);
+    const link = el('a', { class: 'cat-chip', href: `#cat-${cat.id}` }, cat.title, el('b', { text: String(count) }));
+    link.style.setProperty('--cc', cat.color || '#00f0ff');
+    nav.append(link);
+  }
+}
+
+const groupFor = (game) => groups.get(game.category) || groups.get('altri') || $('games');
+
 function buildSection(game) {
   if (isSoon(game) || game.status === 'external') return buildSoonSection(game);
   const locked = game.tier === 'premium' && !hasPremiumAccess();
@@ -77,7 +110,7 @@ function buildSection(game) {
   const board = el('div', { class: 'board' }, el('h4', { text: 'HALL OF FAME' }), ol, pb);
 
   section.append(art, info, board);
-  $('games').append(section);
+  groupFor(game).append(section);
 
   const mod = GAME_MODULES[game.id];
   if (mod?.drawPreview) previews.push({ ctx: canvas.getContext('2d'), w: canvas.width, h: canvas.height, draw: mod.drawPreview });
@@ -143,7 +176,7 @@ function buildSoonSection(game) {
     badges);
 
   section.append(art, info, board);
-  $('games').append(section);
+  groupFor(game).append(section);
   sections.set(game.id, { badges, soon: true });
 }
 
@@ -382,7 +415,9 @@ async function main() {
   }
   initSecurityPanel(me);
 
-  ({ games } = await api('/api/games'));
+  const catalog = await api('/api/games');
+  games = catalog.games;
+  buildGroups(catalog.categories, games);
   games.forEach(buildSection);
   requestAnimationFrame(animatePreviews);
   await Promise.all([refreshStats(), refreshBoards()]);

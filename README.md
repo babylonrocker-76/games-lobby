@@ -357,7 +357,7 @@ app/
 
 ## Aggiungere un nuovo gioco
 
-1. Aggiungi una voce in `app/src/games.js` (id, titolo, tier, colore, limiti anti-cheat). Con `status: 'coming-soon'` e un campo `image` il gioco compare come scheda "in arrivo", senza pagina di gioco.
+1. Aggiungi una voce in `app/src/games.js` (id, titolo, `category`, tier, colore, limiti anti-cheat). `category` e' obbligatorio e decide il gruppo nella lobby: `'arcade'`, `'strategia'` o `'avventura'` (avventure in prima persona); senza (o con un id diverso) il gioco finisce in "ALTRI GIOCHI" e all'avvio compare un avviso. Le tipologie sono in `CATEGORIES`, in cima allo stesso file. Con `status: 'coming-soon'` e un campo `image` il gioco compare come scheda "in arrivo", senza pagina di gioco.
 2. Crea `app/public/static/js/games/<id>.js` che esporta `drawPreview(ctx, w, h, t)` e `createGame(canvas, hooks)`.
 3. Registralo in `app/public/static/js/games/index.js`.
 

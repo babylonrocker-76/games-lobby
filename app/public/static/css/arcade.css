@@ -128,7 +128,28 @@ button { font-family: inherit; cursor: pointer; }
 .stat .k { font-size: .55rem; color: var(--muted); }
 .stat .v { font-size: 1.4rem; margin-top: .35rem; color: var(--green); text-shadow: 0 0 10px var(--green); }
 
-.games { display: grid; gap: 2rem; }
+.games { display: grid; gap: 2.6rem; }
+
+/* gruppi per tipologia (arcade, strategia, avventure) */
+.cat-nav { display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem; margin-bottom: -1rem; }
+.cat-chip {
+  --cc: var(--cyan);
+  display: inline-flex; align-items: center; gap: .55rem; padding: .55rem .9rem; border-radius: 999px;
+  font-size: .62rem; letter-spacing: .15em; text-decoration: none; color: var(--cc);
+  border: 2px solid var(--cc); background: rgba(0,0,0,.45); box-shadow: 0 0 10px color-mix(in srgb, var(--cc) 45%, transparent);
+}
+.cat-chip b { color: var(--bg); background: var(--cc); border-radius: 999px; padding: .15rem .45rem; font-size: .55rem; }
+.cat-chip:hover, .cat-chip:focus-visible { background: color-mix(in srgb, var(--cc) 18%, transparent); outline: none; }
+.cat-group { --cc: var(--cyan); scroll-margin-top: 6rem; }
+@media (max-width: 960px) { .cat-group { scroll-margin-top: 9rem; } }
+.cat-head {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: .4rem 1rem; margin: 0 0 1.2rem; padding: 0 0 .7rem;
+  border-bottom: 2px solid var(--cc); box-shadow: 0 8px 12px -10px var(--cc);
+}
+.cat-head h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: clamp(1rem, 3vw, 1.5rem); letter-spacing: .22em; color: var(--cc); text-shadow: 0 0 12px var(--cc); }
+.cat-head .cat-count { font-size: .58rem; color: var(--muted); letter-spacing: .15em; }
+.cat-head p { flex-basis: 100%; margin: 0; font-size: .6rem; color: var(--muted); letter-spacing: .08em; }
+.cat-games { display: grid; gap: 2rem; }
 .game-section {
   --c: var(--pink);
   position: relative; display: grid; grid-template-columns: minmax(220px, 300px) 1fr minmax(220px, 280px); gap: 1.4rem;
