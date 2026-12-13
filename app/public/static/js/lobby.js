@@ -1,6 +1,6 @@
 import { initSecurityPanel } from './security-panel.js';
 import { api, el, toast, fmt, initCsrf } from './common.js';
-import { bindMusicToggle, pauseForGame } from './music.js?v=5';
+import { bindMusicToggle, pauseForGame } from './music.js?v=6';
 import { GAME_MODULES } from './games/index.js?v=9';
 import { initDm, openDm } from './dm.js?v=1';
 
