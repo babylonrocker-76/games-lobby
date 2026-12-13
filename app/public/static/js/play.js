@@ -1,5 +1,5 @@
 import { api, el, fmt, toast, initCsrf } from './common.js';
-import { bindMusicToggle, pauseForGame, resumeAfterGame } from './music.js?v=5';
+import { bindMusicToggle, pauseForGame, resumeAfterGame } from './music.js?v=6';
 import { GAME_MODULES } from './games/index.js?v=10';
 import { wantsTouchPad, mountTouchPad } from './touch-pad.js?v=3';
 
