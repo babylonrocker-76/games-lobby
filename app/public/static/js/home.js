@@ -1,7 +1,7 @@
 import { api, initCsrf, el } from './common.js';
 import { music, bindMusicToggle, wantsMusic } from './music.js?v=5';
 import { startHall } from './hall.js';
-import { GAME_MODULES } from './games/index.js?v=6';
+import { GAME_MODULES } from './games/index.js?v=7';
 
 const $ = (id) => document.getElementById(id);
 const modal = $('auth-modal');
