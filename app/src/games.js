@@ -1,8 +1,17 @@
+// Tipologie della lobby, nell'ordine in cui compaiono. Ogni gioco DEVE avere un campo
+// category con uno di questi id (controllato all'avvio): un nuovo flipper va in 'arcade'.
+export const CATEGORIES = Object.freeze([
+  Object.freeze({ id: 'arcade', title: 'ARCADE', subtitle: 'Partite veloci, punteggi e classifiche', color: '#ff2bd6' }),
+  Object.freeze({ id: 'strategia', title: 'STRATEGIA', subtitle: 'Giochi da tavolo, conquista e battaglie a turni', color: '#e0b84a' }),
+  Object.freeze({ id: 'avventura', title: 'AVVENTURE IN PRIMA PERSONA', subtitle: 'Esplora, sopravvivi, combatti in 3D', color: '#7fd1b9' }),
+]);
+
 // Catalogo dei giochi disponibili nella lobby (giochi demo originali).
 // maxPointsPerSecond / basePoints: limiti di plausibilita' per i punteggi inviati dal client.
 export const GAMES = Object.freeze({
   'star-catcher': Object.freeze({
     id: 'star-catcher',
+    category: 'arcade',
     title: 'STAR CATCHER',
     tagline: 'Raccogli le stelle, evita le meteore',
     description: 'Muovi il carrello al neon e raccogli le stelle cadenti. Ogni meteora presa ti costa una vita.',
@@ -16,6 +25,7 @@ export const GAMES = Object.freeze({
   }),
   'synth-runner': Object.freeze({
     id: 'synth-runner',
+    category: 'arcade',
     title: 'SYNTH RUNNER',
     tagline: 'Corri sulla griglia infinita',
     description: 'Salta i blocchi di dati sulla autostrada synthwave. Piu\' resisti, piu\' la velocita\' sale.',
@@ -29,6 +39,7 @@ export const GAMES = Object.freeze({
   }),
   'armata-stellare': Object.freeze({
     id: 'armata-stellare',
+    category: 'arcade',
     title: 'ARMATA STELLARE',
     tagline: 'Flipper di battaglia galattica',
     description: "La flotta ribelle della Nebulosa di Vela attacca la corazzata ORDA NERA. Rampa iperspaziale, orbita e orbita inversa con spinner, tunnel WARP a portali, squadriglia di caccia, hangar e asteroidi. Completa 5 missioni per l'assalto finale, raccogli 5 cristalli per scatenare la TEMPESTA STELLARE a 5 palline, cattura l'ANOMALIA, concatena le combo e sali di grado da CADETTO a LEGGENDA.",
@@ -45,6 +56,7 @@ export const GAMES = Object.freeze({
   }),
   'neon-stack': Object.freeze({
     id: 'neon-stack',
+    category: 'arcade',
     title: 'NEON STACK',
     tagline: 'Incastra, completa, accendi la griglia',
     description: 'Puzzle a blocchi che cadono pensato per lo smartphone. Incastra i pezzi e completa le righe: ogni 10 righe si sale di livello e si va piu\' veloci. Combo, quattro righe in un colpo e griglia pulita valgono punti extra.',
@@ -59,6 +71,7 @@ export const GAMES = Object.freeze({
   }),
   'void-siege': Object.freeze({
     id: 'void-siege',
+    category: 'arcade',
     title: 'VOID SIEGE',
     tagline: 'Lo stormo scende: difendi la base',
     description: 'Sparatutto a ondate pensato per lo smartphone. Abbatti lo stormo alieno prima che atterri, riparati dietro gli scudi, raccogli i potenziamenti e affronta la corazzata ogni 5 ondate. Dalla seconda ondata gli alieni scendono anche in picchiata.',
@@ -73,6 +86,7 @@ export const GAMES = Object.freeze({
   // --- giochi dell'autore in arrivo: per ora solo la scheda informativa ---
   'dominio-profondo': Object.freeze({
     id: 'dominio-profondo',
+    category: 'strategia',
     title: 'DOMINIO PROFONDO',
     tagline: "Oltre l'ultima stella c'e' ancora spazio per sognare",
     description: "Strategia spaziale a turni nell'anno 2187. Scegli tra SpaceX, NASA, Agenzia Spaziale Russa e Agenzia Spaziale Cinese, esplora una galassia a esagoni sempre diversa, fonda colonie, ricerca nuove tecnologie e combatti con flotte, invasioni di terra e armi segrete.",
@@ -90,6 +104,7 @@ export const GAMES = Object.freeze({
   }),
   shogun: Object.freeze({
     id: 'shogun',
+    category: 'strategia',
     title: 'SHOGUN',
     tagline: "L'ascesa dei Daimyo",
     description: "Gioco da tavolo digitale nel Giappone del periodo Sengoku. Guida il tuo clan su una mappa realistica a esagoni, raccogli koku e materiali, costruisci castelli, arruola eroi e truppe e conquista Kyoto per diventare Shogun.",
@@ -107,6 +122,7 @@ export const GAMES = Object.freeze({
   }),
   'terre-perdute': Object.freeze({
     id: 'terre-perdute',
+    category: 'strategia',
     title: 'TERRE PERDUTE',
     tagline: 'Un gioco di conquista e dominio',
     description: "Gioco da tavolo fantasy su un continente a esagoni sempre diverso. Sbarca con il tuo eroe, esplora terre ignote, razzia i mostri, conquista territori e costruisci torri, citta', castelli e fortezze. Guida i tuoi eserciti fino al trono del Vulcano.",
@@ -124,6 +140,7 @@ export const GAMES = Object.freeze({
   }),
   labirinto: Object.freeze({
     id: 'labirinto',
+    category: 'strategia',
     title: 'LABIRINTO MALEDETTO',
     tagline: 'Entrate insieme, uscite vivi',
     description: "Avventura cooperativa in tempo reale fino a 4 giocatori. Scegli tra Guerriero, Mago, Ladro e Chierica, esplora il labirinto, combatti i mostri a turni con poteri di classe, raccogli armi, armature e pozioni e aiuta la squadra a sopravvivere.",
@@ -142,6 +159,7 @@ export const GAMES = Object.freeze({
   // per ora solo PREMIUM e ADMIN: la lobby lo fa rispettare anche in /launch e /auth-check (canLaunch)
   battlesim: Object.freeze({
     id: 'battlesim',
+    category: 'strategia',
     title: "FRATELLI D'ARMI",
     tagline: 'Battaglie campali del XII secolo',
     description: "Battaglie tra eserciti medievali su campi a esagoni, giocabili in due dal browser o contro il computer. Scegli il tuo condottiero, schiera fanti, arcieri e cavalieri, gioca carte e poteri e guida la Campagna d'Italia del 1176, dalle Alpi alla Sicilia, tra regni, condotte, assedi e giorni di paga.",
@@ -160,6 +178,7 @@ export const GAMES = Object.freeze({
   // in anteprima ("coming soon"): per ora solo ADMIN, anche in /launch e /auth-check (canLaunch)
   ashgrove: Object.freeze({
     id: 'ashgrove',
+    category: 'avventura',
     title: 'OMBRE SU ASHGROVE',
     tagline: 'Sopravvivi fino all\'alba',
     description: "Survival horror in prima persona ispirato al cosmic horror. Un meteorite cade su Ashgrove e la citta' resta al buio: esplora le strade di notte con la torcia, raccogli armi e bende, leggi i documenti, proteggi il gatto Pepe e tieni salda la sanita' mentale mentre qualcosa si muove nell'ombra. Audio 3D: meglio con le cuffie.",
@@ -179,6 +198,7 @@ export const GAMES = Object.freeze({
   // in anteprima ("coming soon"): per ora solo ADMIN, anche in /launch e /auth-check (canLaunch)
   battlesuit: Object.freeze({
     id: 'battlesuit',
+    category: 'avventura',
     title: 'BATTLESUIT',
     tagline: 'Caduta orbitale',
     description: "Sopravvivenza e costruzione in prima persona durante un'invasione aliena. Unico superstite di un trasporto abbattuto, esplori i rottami, raccogli parti e risorse, scegli una base e in officina assembli e ripari il tuo Telaio Corazzato pezzo per pezzo, tra slot, carico ed energia del reattore. Poi sali a bordo e affronti i droni dei Vael.",
@@ -198,6 +218,11 @@ export const GAMES = Object.freeze({
 });
 
 export const GAME_IDS = Object.keys(GAMES);
+
+const CATEGORY_IDS = new Set(CATEGORIES.map((c) => c.id));
+for (const id of GAME_IDS) {
+  if (!CATEGORY_IDS.has(GAMES[id].category)) throw new Error(`[games] ${id}: category mancante o non valida (${GAMES[id].category})`);
+}
 
 // Giochi ESTERNI: girano come servizio a parte e la lobby li apre in una nuova scheda.
 // Si attivano con variabili d'ambiente:

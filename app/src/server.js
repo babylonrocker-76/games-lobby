@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { config } from './config.js';
 import { migrate, pool } from './db.js';
 import { redis, connectRedis } from './redis.js';
-import { GAMES, GAME_IDS, canPlay, canLaunch, isPlayable, userRole, publicGame, externalLaunch } from './games.js';
+import { CATEGORIES, GAMES, GAME_IDS, canPlay, canLaunch, isPlayable, userRole, publicGame, externalLaunch } from './games.js';
 import { issuePass, userIdFromPass, passDomain } from './gamepass.js';
 import { getUserCached, metricsSnapshot } from './stats.js';
 import {
@@ -232,7 +232,7 @@ api.get('/session', async (req, res) => {
   res.json({ authenticated: Boolean(user), user: user ? { username: user.username, tier: user.tier, role: userRole(user) } : null });
 });
 
-api.get('/games', (_req, res) => res.json({ games: GAME_IDS.map((id) => publicGame(GAMES[id])) }));
+api.get('/games', (_req, res) => res.json({ games: GAME_IDS.map((id) => publicGame(GAMES[id])), categories: CATEGORIES }));
 
 // Statistiche pubbliche della home (solo aggregati)
 api.get('/stats/public', async (_req, res) => {
