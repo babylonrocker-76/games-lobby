@@ -7,7 +7,8 @@
 // Ogni missione vale un CRISTALLO; con 5 cristalli l'hangar scatena la TEMPESTA STELLARE: multiball a 5 palline.
 // Altri bonus: multiball a 3 (attracco), ANOMALIA a tempo dopo il warp, combo, pioggia di meteore,
 // scudo ricaricato, pallina extra accesa dalla combo x4, tiro d'asso, moltiplicatore fino a x5.
-import { createLoop, Input, glow, noGlow, sfx, bindPointers, buzz } from './engine.js';
+import { createLoop, Input, glow, noGlow, bindPointers, buzz } from './engine.js';
+import { createPinballAudio } from './pinball-audio.js?v=1';
 
 export const SIZE = Object.freeze({ w: 450, h: 800 });
 // pulsantiera touch sotto lo schermo (play.js): ogni tasto simula un tasto della tastiera
@@ -549,6 +550,7 @@ export function createGame(canvas, hooks) {
     bumpFlash: [0, 0, 0], hangarFlash: 0, laneFlash: 0, warpFlash: 0,
     fx: [], texts: [], banner: null, shake: 0, flash: null,
   };
+  const snd = createPinballAudio(); // effetti sonori del tavolo (pinball-audio.js)
   const touchFlip = [new Set(), new Set()];
   let touchLaunch = new Set();
 
@@ -571,7 +573,7 @@ export function createGame(canvas, hooks) {
     hooks.onScore?.(s.score);
     if (s.score >= s.nextBall) {
       s.nextBall += 600000; s.ballsLeft += 1; hooks.onLives?.(s.ballsLeft);
-      callout('PALLINA EXTRA!', GREEN, 'PUNTEGGIO RAGGIUNTO', 2);
+      callout('PALLINA EXTRA!', GREEN, 'PUNTEGGIO RAGGIUNTO', 2); snd.extraBall();
     }
     return pts;
   }
@@ -609,8 +611,9 @@ export function createGame(canvas, hooks) {
     s.crystals = Math.min(5, s.crystals + n);
     if (s.crystals >= 5 && before < 5) {
       callout('TEMPESTA PRONTA', VIOLET, "5 CRISTALLI: ENTRA NELL'HANGAR", 3);
-      sfx('level'); flash(VIOLET);
+      snd.stormReady(); flash(VIOLET);
     } else if (s.crystals > before) {
+      snd.crystal();
       s.texts.push({ text: `CRISTALLO ${why}`, color: VIOLET, x: 215, y: 580, life: 1.2 });
     }
   }
@@ -623,13 +626,13 @@ export function createGame(canvas, hooks) {
       s.done[i] = true;
       const pts = addScore(5000 * s.level);
       callout(`MISSIONE ${MISSIONS[i].name}`, GREEN, `COMPLETATA +${pts}`, 2);
-      sfx('level'); buzz(40);
+      snd.mission(); buzz(40);
       addCrystal(1, 'MISSIONE');
-      if (key === 'meteor') { s.meteor = 30; callout('PIOGGIA DI METEORE', ORANGE, 'ASTEROIDI x3 PER 30 SECONDI', 2); }
+      if (key === 'meteor') { s.meteor = 30; snd.meteorStart(); callout('PIOGGIA DI METEORE', ORANGE, 'ASTEROIDI x3 PER 30 SECONDI', 2); }
       if (s.done.every(Boolean)) {
         s.assault = true;
         callout('ASSALTO ALLA CORAZZATA', RED, "MISSIONI COMPLETATE: COLPISCI L'HANGAR!", 3);
-        flash(RED);
+        flash(RED); snd.assault();
       }
     }
   }
@@ -642,7 +645,7 @@ export function createGame(canvas, hooks) {
     if (n < 2) return;
     const pts = addScore(1500 * Math.min(n, 5)); // valore massimo da x5 in su
     s.texts.push({ text: `COMBO x${n} +${pts}`, color: GOLD, x: 215, y: 400, life: 1.1 });
-    sfx('line');
+    snd.combo(n);
     if (n === 3 && !s.comboCrystal) { s.comboCrystal = true; addCrystal(1, 'COMBO'); }
     if (n === 4 && !s.extraGiven && !s.extraLit) {
       s.extraLit = true;
@@ -654,7 +657,7 @@ export function createGame(canvas, hooks) {
     s.stormJackpots += 1;
     const pts = addScore(15000 * s.level, false);
     callout('JACKPOT TEMPESTA', VIOLET, `+${pts}`, 2);
-    sfx('quad'); buzz(50); flash(VIOLET, 0.25);
+    snd.jackpot(true); buzz(50); flash(VIOLET, 0.25);
     burst(x, y, VIOLET, 18, 280);
   }
 
@@ -662,11 +665,11 @@ export function createGame(canvas, hooks) {
     b.st = 'orbit'; b.rt = 0; b.rev = reverse;
     s.spin.v = 18 + Math.random() * 8;
     const pts = addScore(reverse ? 3500 : 2000);
-    sfx('ufo');
+    snd.orbit(reverse);
     if (s.hurry) {
       const hp = addScore(s.hurry.v, false);
       callout('ANOMALIA CATTURATA', VIOLET, `+${hp}`, 3);
-      flash(VIOLET); sfx('quad'); buzz(80);
+      flash(VIOLET); snd.hurryCapture(); buzz(80);
       s.hurry = null;
     } else callout(reverse ? 'ORBITA INVERSA' : 'ORBITA', BLUE, `+${pts}`);
     if (s.storm) stormJackpot(380, 380);
@@ -677,12 +680,12 @@ export function createGame(canvas, hooks) {
   function onWarp(b) {
     b.st = 'warp'; b.rt = 0; s.warpFlash = 1;
     const pts = addScore(2000);
-    sfx('level'); buzz(25);
+    snd.warp(); buzz(25);
     burst(220, 396, VIOLET, 16, 200);
     if (s.storm) stormJackpot(220, 396);
     else if (!s.hurry && !s.multiball) {
       s.hurry = { v: 20000 * s.level, t: 20 };
-      callout('ANOMALIA SPAZIALE', VIOLET, 'CATTURALA CON UN ORBITA!', 2);
+      callout('ANOMALIA SPAZIALE', VIOLET, 'CATTURALA CON UN ORBITA!', 2); snd.hurry();
     } else callout('SALTO WARP', VIOLET, `+${pts}`);
     missionProgress('warp');
     combo();
@@ -690,11 +693,11 @@ export function createGame(canvas, hooks) {
 
   function onRamp(b) {
     b.st = 'ramp'; b.rt = 0;
-    sfx('jump'); buzz(15);
+    snd.ramp(); buzz(15);
     if (s.storm) { stormJackpot(314, 380); combo(); return; }
     if (s.multiball) {
       const pts = addScore(s.jackpot, false);
-      callout('JACKPOT!', GOLD, `+${pts}`, 2); sfx('quad'); buzz(60); flash(GOLD, 0.2);
+      callout('JACKPOT!', GOLD, `+${pts}`, 2); snd.jackpot(false); buzz(60); flash(GOLD, 0.2);
       s.jackpot += 5000;
       combo();
       return;
@@ -713,7 +716,7 @@ export function createGame(canvas, hooks) {
     s.storm = true; s.crystals = 0; s.save = 30; s.stormJackpots = 0;
     s.lockLit = false;
     callout('TEMPESTA STELLARE', VIOLET, '5 PALLINE - OGNI TIRO E JACKPOT', 3);
-    sfx('level'); buzz(150); flash(VIOLET, 0.6); s.shake = 0.6;
+    snd.storm(); buzz(150); flash(VIOLET, 0.6); s.shake = 0.6;
     for (let i = 0; i < 8; i++) burst(226 + (Math.random() - 0.5) * 300, 300 + (Math.random() - 0.5) * 300, VIOLET, 14, 260);
     ejectFromHangar(b, 0.8);
     for (let i = 0; i < 4; i++) {
@@ -722,14 +725,14 @@ export function createGame(canvas, hooks) {
   }
 
   function onHangar(b) {
-    s.hangarFlash = 1; burst(HANGAR.x, HANGAR.y, RED, 16); buzz(30);
+    s.hangarFlash = 1; burst(HANGAR.x, HANGAR.y, RED, 16); buzz(30); snd.hangar();
     if (s.extraLit) {
       s.extraLit = false; s.extraGiven = true; s.ballsLeft += 1; hooks.onLives?.(s.ballsLeft);
-      callout('PALLINA EXTRA!', GREEN, 'UNA PALLINA IN PIU', 2); sfx('bonus');
+      callout('PALLINA EXTRA!', GREEN, 'UNA PALLINA IN PIU', 2); snd.extraBall();
     }
     if (s.assault) {
       const pts = addScore(50000 * s.level, false);
-      callout('CORAZZATA DISTRUTTA!', GOLD, `SUPER JACKPOT +${pts}`, 3); sfx('quad'); buzz(150); s.shake = 0.8;
+      callout('CORAZZATA DISTRUTTA!', GOLD, `SUPER JACKPOT +${pts}`, 3); snd.superJackpot(); snd.rankUp(); buzz(150); s.shake = 0.8;
       flash('#ffffff', 0.5);
       for (let i = 0; i < 6; i++) burst(226 + (Math.random() - 0.5) * 180, 175 + (Math.random() - 0.5) * 40, i % 2 ? ORANGE : RED, 20, 300);
       s.assault = false; s.done = MISSIONS.map(() => false); s.prog = freshProg(); s.level += 1;
@@ -746,7 +749,7 @@ export function createGame(canvas, hooks) {
       if (s.locked >= 2) {
         // multiball: le palline attraccate ripartono insieme a questa
         s.locked = 0; s.multiball = true; s.jackpot = 10000; s.save = 10;
-        callout('MULTIBALL!', GOLD, 'JACKPOT SULLA RAMPA', 3); sfx('level'); buzz(100); flash(GOLD, 0.4);
+        callout('MULTIBALL!', GOLD, 'JACKPOT SULLA RAMPA', 3); snd.multiball(); buzz(100); flash(GOLD, 0.4);
         ejectFromHangar(b, 0.6);
         for (let i = 0; i < 2; i++) {
           s.balls.push({ x: HANGAR.x, y: HANGAR.y, vx: 0, vy: 0, st: 'held', hold: 1.2 + i * 0.6, trail: [], rt: 0 });
@@ -754,13 +757,13 @@ export function createGame(canvas, hooks) {
         return;
       }
       callout(`PALLINA ATTRACCATA ${s.locked}`, BLUE, 'NUOVA PALLINA AL LANCIO', 2);
-      sfx('bonus');
+      snd.lock(s.locked);
       b.st = 'gone';
       laneBall();
       return;
     }
     const pts = addScore(2500);
-    callout('HANGAR', RED, `+${pts}`); sfx('bonus');
+    callout('HANGAR', RED, `+${pts}`);
     combo();
     ejectFromHangar(b, 1.0);
   }
@@ -769,10 +772,10 @@ export function createGame(canvas, hooks) {
     s.targets[i] = false;
     const pts = addScore(500);
     floatPts(TARGETS[i].x + 20, TARGETS[i].y1, pts, GREEN);
-    sfx('boom'); burst(TARGETS[i].x + 8, (TARGETS[i].y1 + TARGETS[i].y2) / 2, RED, 12);
+    snd.target(i); burst(TARGETS[i].x + 8, (TARGETS[i].y1 + TARGETS[i].y2) / 2, RED, 12);
     if (s.targets.every((t) => !t)) {
       const p2 = addScore(5000);
-      callout('SQUADRIGLIA ABBATTUTA', GREEN, `+${p2}`);
+      callout('SQUADRIGLIA ABBATTUTA', GREEN, `+${p2}`); snd.squadDown();
       if (s.storm) stormJackpot(70, 350);
       missionProgress('squad');
       combo();
@@ -783,10 +786,10 @@ export function createGame(canvas, hooks) {
   function onRollover(i) {
     if (s.skillLive) {
       s.skillLive = false;
-      if (i === s.skillLane) { const pts = addScore(10000, false); callout("TIRO D'ASSO!", GOLD, `+${pts}`, 2); sfx('bonus'); }
+      if (i === s.skillLane) { const pts = addScore(10000, false); callout("TIRO D'ASSO!", GOLD, `+${pts}`, 2); snd.skillShot(); }
     }
     if (s.lanes[i]) { addScore(100); return; }
-    s.lanes[i] = true; addScore(500); sfx('jump');
+    s.lanes[i] = true; addScore(500); snd.rollover(i);
     if (s.lanes.every(Boolean)) {
       s.mult = Math.min(5, s.mult + 1); s.lanes = [false, false, false]; s.laneFlash = 1;
       addScore(2000);
@@ -794,7 +797,7 @@ export function createGame(canvas, hooks) {
         s.save = Math.max(s.save, 10);
         callout(`MOLTIPLICATORE x${s.mult}`, GREEN, 'SCUDO RICARICATO 10 SECONDI');
       } else callout(`MOLTIPLICATORE x${s.mult}`, GREEN);
-      sfx('level');
+      snd.lanesComplete(s.mult);
     }
   }
 
@@ -803,11 +806,11 @@ export function createGame(canvas, hooks) {
     const bonus = addScore(s.bonus, true);
     s.bonus = 0;
     s.ballsLeft -= 1; hooks.onLives?.(s.ballsLeft);
-    s.shake = 0.4; sfx('hit'); buzz(80);
+    s.shake = 0.4; buzz(80);
     s.mult = 1; s.lanes = [false, false, false]; s.lockLit = false;
     s.hurry = null; s.combo = { n: 0, t: -9 }; s.meteor = 0;
-    if (s.ballsLeft <= 0) { s.over = true; callout('FINE MISSIONE', RED, `BONUS +${bonus}`, 3); sfx('over'); hooks.onGameOver?.(s.score); return; }
-    callout(`BONUS +${bonus}`, ORANGE, `PALLINE ${s.ballsLeft}`, 3);
+    if (s.ballsLeft <= 0) { s.over = true; callout('FINE MISSIONE', RED, `BONUS +${bonus}`, 3); snd.gameOver(); hooks.onGameOver?.(s.score); return; }
+    callout(`BONUS +${bonus}`, ORANGE, `PALLINE ${s.ballsLeft}`, 3); snd.drain();
     s.drained = 1.4;
   }
 
@@ -815,15 +818,15 @@ export function createGame(canvas, hooks) {
     b.st = 'gone';
     if (s.save > 0) {
       callout('SCUDO DEFLETTORE', BLUE, 'PALLINA SALVATA');
-      sfx('bonus');
+      snd.save();
       if (multi()) ejectFromHangar(b, 0.5); else { s.save = 0; laneBall(); }
       return;
     }
     const left = s.balls.filter((x) => x.st !== 'gone' && x !== b);
     if (left.length) {
       if (left.length === 1) {
-        if (s.storm) { s.storm = false; callout('FINE TEMPESTA', VIOLET, `${s.stormJackpots} JACKPOT`, 2); }
-        if (s.multiball) { s.multiball = false; callout('FINE MULTIBALL', ORANGE); }
+        if (s.storm) { s.storm = false; callout('FINE TEMPESTA', VIOLET, `${s.stormJackpots} JACKPOT`, 2); snd.multiballEnd(); }
+        if (s.multiball) { s.multiball = false; callout('FINE MULTIBALL', ORANGE); snd.multiballEnd(); }
       }
       return;
     }
@@ -845,7 +848,7 @@ export function createGame(canvas, hooks) {
       b.vx -= 1.45 * vn * dx; b.vy -= 1.45 * vn * dy;
       if (sg.kind === 'sling' && -vn > 80) {
         b.vx += dx * 520; b.vy += dy * 520;
-        addScore(50); s.bonus += 50; sfx('block'); burst(cx, cy, ORANGE, 8);
+        addScore(50); s.bonus += 50; snd.sling(cx); burst(cx, cy, ORANGE, 8);
       }
     }
   }
@@ -900,7 +903,7 @@ export function createGame(canvas, hooks) {
         if (s.bumpFlash[i] <= 0.05) {
           const pts = addScore(s.meteor > 0 ? 300 : 100); s.bonus += 100; s.bumpHits += 1;
           floatPts(bm.x, bm.y - 34, pts, s.meteor > 0 ? RED : ORANGE);
-          sfx('pickup'); buzz(10); burst(bm.x + nx * bm.r, bm.y + ny * bm.r, ORANGE, 10);
+          snd.bumper(i, bm.x, s.meteor > 0); buzz(10); burst(bm.x + nx * bm.r, bm.y + ny * bm.r, ORANGE, 10);
           missionProgress('meteor');
           if (s.bumpHits % 25 === 0) { const p2 = addScore(5000); callout('CAMPO DI ASTEROIDI', ORANGE, `+${p2}`); }
         }
@@ -943,6 +946,7 @@ export function createGame(canvas, hooks) {
 
   function update(dt) {
     s.t += dt;
+    snd.setMode(s.storm ? 'storm' : s.multiball ? 'multiball' : 'normal');
     s.shake = Math.max(0, s.shake - dt);
     s.save = Math.max(0, s.save - dt);
     s.laneFlash = Math.max(0, s.laneFlash - dt);
@@ -960,7 +964,7 @@ export function createGame(canvas, hooks) {
     if (s.spin.v > 0.3) {
       s.spin.a += s.spin.v * dt * TAU; s.spin.acc += s.spin.v * dt;
       s.spin.v *= Math.exp(-dt * 0.9);
-      while (s.spin.acc >= 1) { s.spin.acc -= 1; addScore(200); if (Math.random() < 0.5) sfx('move'); }
+      while (s.spin.acc >= 1) { s.spin.acc -= 1; addScore(200); snd.spinner(s.spin.v); }
     } else s.spin.v = 0;
     // pioggia di meteore: scie sullo sfondo
     for (const m of s.streaks) { m.x += m.vx * dt; m.y += m.vy * dt; m.life -= dt; }
@@ -974,7 +978,7 @@ export function createGame(canvas, hooks) {
     // anomalia: il valore scende finche' non la catturi con un'orbita
     if (s.hurry) {
       s.hurry.t -= dt; s.hurry.v = Math.max(2500 * s.level, s.hurry.v - 800 * s.level * dt);
-      if (s.hurry.t <= 0) { s.hurry = null; callout('ANOMALIA SVANITA', '#888'); }
+      if (s.hurry.t <= 0) { s.hurry = null; callout('ANOMALIA SVANITA', '#888'); snd.hurryLost(); }
     }
     if (s.drained > 0) {
       s.drained -= dt;
@@ -991,7 +995,7 @@ export function createGame(canvas, hooks) {
         ? input.isDown('ArrowLeft', 'KeyZ', 'ShiftLeft') || touchFlip[0].size > 0
         : input.isDown('ArrowRight', 'KeyM', 'ShiftRight', 'Slash') || touchFlip[1].size > 0;
       if (held && !st.held) {
-        sfx('move');
+        snd.flipper(i);
         const l = s.lanes;
         s.lanes = i === 0 ? [l[1], l[2], l[0]] : [l[2], l[0], l[1]];
       }
@@ -1001,14 +1005,14 @@ export function createGame(canvas, hooks) {
     // molla di lancio
     const launchHeld = input.isDown('Space', 'ArrowDown', 'Enter') || touchLaunch.size > 0;
     const laneB = s.balls.find((b) => b.st === 'lane' && b.y >= BALL_HOME.y - 2 && Math.abs(b.vy) < 30);
-    if (laneB && launchHeld) { s.charging = true; s.charge = Math.min(1, s.charge + dt * 1.2); }
+    if (laneB && launchHeld) { s.charging = true; s.charge = Math.min(1, s.charge + dt * 1.2); snd.charge(s.charge); }
     else if (s.charging) {
       s.charging = false;
       if (laneB) {
         laneB.vy = -(1320 + 360 * s.charge);
         if (!multi() && !s.saveGiven) { s.save = 7; s.saveGiven = true; } // scudo una sola volta per pallina
-        sfx('jump'); buzz(20);
-      }
+        snd.launch(s.charge); buzz(20);
+      } else snd.chargeStop();
       s.charge = 0;
     }
 
@@ -1016,7 +1020,7 @@ export function createGame(canvas, hooks) {
     for (const b of s.balls) {
       if (b.st === 'held') {
         b.hold -= dt;
-        if (b.hold <= 0) { b.st = 'play'; b.x = HANGAR.x - 18; b.y = HANGAR.y + 14; b.vx = -280 - Math.random() * 120; b.vy = 220; sfx('drop'); }
+        if (b.hold <= 0) { b.st = 'play'; b.x = HANGAR.x - 18; b.y = HANGAR.y + 14; b.vx = -280 - Math.random() * 120; b.vy = 220; snd.eject(); }
       } else if (b.st === 'ramp') {
         b.rt += dt / RAMP_TIME;
         const [x, y] = rampPoint(Math.min(1, b.rt));
@@ -1033,7 +1037,7 @@ export function createGame(canvas, hooks) {
         if (b.rt >= 1) {
           b.st = 'play'; b.x = WARP_OUT.x; b.y = WARP_OUT.y;
           b.vx = (Math.random() - 0.5) * 360; b.vy = 80;
-          s.warpFlash = 1; burst(WARP_OUT.x, WARP_OUT.y, VIOLET, 18, 240); sfx('drop');
+          s.warpFlash = 1; burst(WARP_OUT.x, WARP_OUT.y, VIOLET, 18, 240); snd.warpOut();
         }
       }
     }
@@ -1227,8 +1231,8 @@ export function createGame(canvas, hooks) {
   callout('ARMATA STELLARE', ORANGE, 'TIENI PREMUTO LANCIO', 1);
   render();
   return {
-    start: () => loop.start(),
-    stop: () => { loop.stop(); touchFlip.forEach((t) => t.clear()); touchLaunch = new Set(); },
-    destroy: () => { loop.stop(); input.destroy(); pointers.destroy(); },
+    start: () => { loop.start(); if (s.t === 0) snd.start(); },
+    stop: () => { loop.stop(); snd.stopAll(); touchFlip.forEach((t) => t.clear()); touchLaunch = new Set(); },
+    destroy: () => { loop.stop(); snd.close(); input.destroy(); pointers.destroy(); },
   };
 }
