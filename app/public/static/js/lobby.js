@@ -104,6 +104,9 @@ function buildGroups(categories, list) {
   const nav = el('nav', { class: 'cat-nav', 'aria-label': 'Tipologie di gioco' });
   const box = $('games');
   box.replaceChildren(nav);
+  const hof = el('a', { class: 'cat-chip hof-chip', href: '#hof-panel', text: '\uD83C\uDFC6 HALL OF FAME' });
+  hof.addEventListener('click', () => setFolded('hof', false));
+  nav.append(hof);
   for (const cat of cats) {
     const count = list.filter((g) => (cats.some((c) => c.id === g.category) ? g.category : 'altri') === cat.id).length;
     if (!count) continue;
@@ -272,8 +275,48 @@ async function refreshBoards() {
     try {
       const { leaderboard } = await api(`/api/games/${encodeURIComponent(g.id)}/leaderboard`);
       renderBoard(sections.get(g.id).ol, leaderboard);
+      boards.set(g.id, leaderboard);
     } catch { /* ignora */ }
   }));
+  renderHof();
+}
+
+// ------------------------ hall of fame ---------------------------------------
+// I primi 3 di ogni gioco arcade integrato (con classifica), in una sezione apri/chiudi.
+// Usa le stesse classifiche gia' scaricate per le schede: nessuna chiamata in piu'.
+const boards = new Map();
+const MEDALS = ['\uD83E\uDD47', '\uD83E\uDD48', '\uD83E\uDD49'];
+const hofGames = () => games.filter((g) => g.category === 'arcade' && !g.status);
+
+function renderHof() {
+  const list = hofGames();
+  const panel = $('hof-panel');
+  if (!list.length) { panel.hidden = true; return; }
+  panel.hidden = false;
+  const grid = $('hof-grid');
+  grid.replaceChildren();
+  let podi = 0; let ori = 0;
+  for (const g of list) {
+    const rows = (boards.get(g.id) || []).slice(0, 3);
+    const ol = el('ol');
+    for (let i = 0; i < 3; i++) {
+      const r = rows[i];
+      const mine = r && r.username === me.user.username;
+      if (mine) { podi += 1; if (i === 0) ori += 1; }
+      ol.append(el('li', { class: `p${i + 1}${mine ? ' me' : ''}${r ? '' : ' empty'}` },
+        el('span', { class: 'm', text: MEDALS[i], 'aria-label': `${i + 1}\u00B0 posto` }),
+        el('span', { class: 'n', text: r ? r.username : '---' }),
+        el('span', { class: 's', text: r ? fmt(r.score) : '' })));
+    }
+    const card = el('a', { class: 'hof-card', href: `/play/${encodeURIComponent(g.id)}`, title: `Gioca a ${g.title}` },
+      el('h3', { text: g.title }), ol);
+    card.style.setProperty('--c', g.color);
+    grid.append(card);
+  }
+  $('hof-mine').textContent = podi
+    ? `SEI SUL PODIO IN ${podi} ${podi === 1 ? 'GIOCO' : 'GIOCHI'}${ori ? `, PRIMO IN ${ori}` : ''}!`
+    : 'NON SEI ANCORA SUL PODIO: GIOCA E ENTRA NELLA HALL OF FAME!';
+  $('hof-mine').classList.toggle('on', podi > 0);
 }
 
 function animatePreviews(ts) {
@@ -480,6 +523,7 @@ async function main() {
   buildGroups(catalog.categories, games);
   games.forEach(buildSection);
   requestAnimationFrame(animatePreviews);
+  makeFoldable($('hof-panel'), $('hof-panel').querySelector('.admin-head'), 'hof');
   await Promise.all([refreshStats(), refreshBoards()]);
   setInterval(refreshStats, 10_000);
   setInterval(refreshBoards, 30_000);

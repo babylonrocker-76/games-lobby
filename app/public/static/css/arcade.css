@@ -167,6 +167,8 @@ button { font-family: inherit; cursor: pointer; }
 .cat-group.folded > .cat-games { display: none; }
 .cat-group.folded > .cat-head { margin-bottom: 0; }
 .chat-panel .fold-btn { color: var(--pink); }
+.hof-panel .fold-btn { color: var(--yellow); }
+.hof-panel.folded > :not(.admin-head) { display: none; }
 .admin-panel .fold-btn { color: var(--orange); }
 .admin-panel.folded > :not(.admin-head), .chat-panel.folded > :not(.admin-head) { display: none; }
 .folded > .admin-head p { margin-bottom: 0; }
@@ -476,3 +478,26 @@ body.fs .overlay { inset: 0; border-radius: 0; }
   /* telefono: sulle schede "in arrivo" la tabellina e' ridondante (genere in PIU' INFO, stato sul nastro e sul pulsante) */
   .game-section.soon .board { display: none; }
 }
+
+/* ------------------------ hall of fame ------------------------------------ */
+.hof-panel { margin: 0 0 2rem; padding: 1.2rem 1.4rem; border-radius: 12px; border: 2px solid rgba(255,210,58,.6); background: linear-gradient(180deg, rgba(255,210,58,.08), rgba(255,43,214,.04)); box-shadow: 0 0 18px rgba(255,210,58,.18); scroll-margin-top: 6rem; }
+.hof-panel .admin-head h2 { color: var(--yellow); text-shadow: 0 0 10px var(--yellow); }
+.hof-mine { margin: 0 0 1rem; font-size: .62rem; letter-spacing: .1em; color: var(--muted); }
+.hof-mine.on { color: var(--cyan); text-shadow: 0 0 8px var(--cyan); }
+.hof-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: .8rem; }
+.hof-card { --c: var(--cyan); display: block; padding: .8rem .9rem; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--c) 60%, transparent); background: rgba(10,2,30,.65); color: inherit; text-decoration: none; transition: transform .15s, box-shadow .15s; }
+.hof-card:hover, .hof-card:focus-visible { transform: translateY(-2px); box-shadow: 0 0 14px color-mix(in srgb, var(--c) 55%, transparent); outline: none; }
+.hof-card h3 { margin: 0 0 .55rem; font-family: var(--display); font-weight: 900; font-size: .8rem; letter-spacing: .15em; color: var(--c); text-shadow: 0 0 8px var(--c); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hof-card ol { list-style: none; margin: 0; padding: 0; font-size: .66rem; }
+.hof-card li { display: flex; align-items: center; gap: .5rem; padding: .3rem .25rem; border-bottom: 1px dashed #3a0f7a; }
+.hof-card li:last-child { border-bottom: 0; }
+.hof-card li .m { width: 1.4em; font-size: .95rem; line-height: 1; }
+.hof-card li .n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hof-card li .s { color: var(--green); }
+.hof-card li.p1 .n { color: var(--yellow); font-weight: 700; }
+.hof-card li.p1 .s { color: var(--yellow); text-shadow: 0 0 6px var(--yellow); }
+.hof-card li.me .n { color: var(--cyan); }
+.hof-card li.empty .n { color: var(--muted); }
+@media (max-width: 700px) { .hof-panel { padding: 1rem .8rem; scroll-margin-top: .5rem; } .hof-grid { grid-template-columns: 1fr 1fr; gap: .5rem; } .hof-card { padding: .6rem; } .hof-card h3 { font-size: .62rem; } .hof-card ol { font-size: .58rem; } }
+@media (max-width: 340px) { .hof-grid { grid-template-columns: 1fr; } }
+.hof-chip { --cc: var(--yellow); }

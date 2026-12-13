@@ -6,8 +6,8 @@
   <meta name="referrer" content="no-referrer">
   <title>LOBBY - NEON NIGHT ARCADE</title>
   <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/css/arcade.css?v=14">
-  <script type="module" src="/static/js/lobby.js?v=23"></script>
+  <link rel="stylesheet" href="/static/css/arcade.css?v=15">
+  <script type="module" src="/static/js/lobby.js?v=24"></script>
 </head>
 <body class="lobby">
   <div class="crt" aria-hidden="true"></div>
@@ -37,6 +37,15 @@
       <div class="stat"><div class="k">GIOCATORI REGISTRATI</div><div class="v" id="s-players">--</div></div>
       <div class="stat"><div class="k">MEMBRI PREMIUM</div><div class="v" id="s-premium">--</div></div>
       <div class="stat"><div class="k">PARTITE GIOCATE</div><div class="v" id="s-plays">--</div></div>
+    </section>
+
+    <section class="hof-panel" id="hof-panel" aria-labelledby="hof-title" hidden>
+      <div class="admin-head">
+        <h2 id="hof-title">&#127942; HALL OF FAME</h2>
+        <p>I primi 3 di ogni gioco arcade, aggiornati ogni 30 secondi.</p>
+      </div>
+      <p class="hof-mine" id="hof-mine"></p>
+      <div class="hof-grid" id="hof-grid"></div>
     </section>
 
     <section class="security-panel" id="security-panel" aria-labelledby="security-title" hidden>
