@@ -1,7 +1,7 @@
 import { initSecurityPanel } from './security-panel.js';
 import { api, el, toast, fmt, initCsrf } from './common.js';
 import { bindMusicToggle, pauseForGame } from './music.js?v=5';
-import { GAME_MODULES } from './games/index.js?v=9';
+import { GAME_MODULES } from './games/index.js?v=10';
 import { initDm, openDm } from './dm.js?v=1';
 
 const $ = (id) => document.getElementById(id);
