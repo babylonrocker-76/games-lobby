@@ -156,6 +156,25 @@ export const GAMES = Object.freeze({
     maxPointsPerSecond: 0,
     basePoints: 0,
   }),
+  // in anteprima ("coming soon"): per ora solo ADMIN, anche in /launch e /auth-check (canLaunch)
+  ashgrove: Object.freeze({
+    id: 'ashgrove',
+    title: 'OMBRE SU ASHGROVE',
+    tagline: 'Sopravvivi fino all\'alba',
+    description: "Survival horror in prima persona ispirato al cosmic horror. Un meteorite cade su Ashgrove e la citta' resta al buio: esplora le strade di notte con la torcia, raccogli armi e bende, leggi i documenti, proteggi il gatto Pepe e tieni salda la sanita' mentale mentre qualcosa si muove nell'ombra. Audio 3D: meglio con le cuffie.",
+    controls: 'TASTIERA + MOUSE · WASD, mouse per guardare, E interagisci, F torcia (solo desktop)',
+    features: ['1 GIOCATORE', 'PRIMA PERSONA', 'COSMIC HORROR', 'SANITA\' MENTALE', 'ARMI E KARATE', 'AUDIO 3D', 'COLONNA SONORA ADATTIVA'],
+    genre: 'SURVIVAL HORROR',
+    image: '/static/img/games/ashgrove.jpg',
+    status: 'coming-soon',
+    preview: true,          // resta "COMING SOON" anche quando e' online (gli admin lo aprono in anteprima)
+    tier: 'admin',
+    color: '#7fd1b9',
+    server: 'CRATERE-01 / EU-SOUTH',
+    capacity: 32,
+    maxPointsPerSecond: 0,
+    basePoints: 0,
+  }),
 });
 
 export const GAME_IDS = Object.keys(GAMES);
@@ -171,6 +190,7 @@ const EXTERNAL = {
   'terre-perdute': { url: 'TERRE_PERDUTE_URL', pass: true },
   labirinto: { url: 'LABIRINTO_URL', pass: true },
   battlesim: { url: 'BATTLESIM_URL', pass: true },
+  ashgrove: { url: 'ASHGROVE_URL', pass: true },
 };
 const externalCfg = {};
 for (const [id, env] of Object.entries(EXTERNAL)) {
@@ -209,7 +229,9 @@ export function hasPremiumAccess(user) {
   return userRole(user) !== 'guest';
 }
 
+// tier: guest = tutti, premium = premium e admin, admin = solo amministratori
 function tierAllows(user, game) {
+  if (game.tier === 'admin') return userRole(user) === 'admin';
   return game.tier === 'guest' || hasPremiumAccess(user);
 }
 

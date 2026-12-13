@@ -42,6 +42,9 @@ function renderBoard(ol, rows) {
 const ROLE_LABEL = { admin: '\u2605 ADMIN', premium: 'PREMIUM', guest: 'GUEST' };
 const userRole = () => me.user.role || (me.user.isAdmin ? 'admin' : me.user.tier === 'premium' ? 'premium' : 'guest');
 const hasPremiumAccess = () => userRole() !== 'guest';
+const isAdmin = () => userRole() === 'admin';
+// gioco in anteprima solo per gli admin: per tutti gli altri resta "in arrivo"
+const adminOnlyFor = (game) => game.tier === 'admin' && !isAdmin();
 
 const isSoon = (game) => game.status === 'coming-soon';
 
@@ -84,7 +87,7 @@ function buildSection(game) {
 
 // Pulsante della scheda: gioco esterno avviabile (porta dedicata del proxy) o in arrivo
 function launchButton(game) {
-  if (game.status !== 'external') {
+  if (game.status !== 'external' || adminOnlyFor(game)) {
     return el('button', { class: 'play-btn locked', type: 'button', disabled: 'disabled', text: '\u23F3 PROSSIMAMENTE' });
   }
   if (game.tier === 'premium' && !hasPremiumAccess()) {
@@ -95,17 +98,21 @@ function launchButton(game) {
   const url = /^(https:\/\/|\/launch\/)/.test(target)
     ? target
     : `https://${window.location.hostname}:${Number(game.launch?.port)}/`;
-  return el('a', { class: 'play-btn', href: url, target: '_blank', rel: 'noopener noreferrer', text: '\u25B6 GIOCA' });
+  const text = game.tier === 'admin' ? '\u25B6 GIOCA (ANTEPRIMA ADMIN)' : '\u25B6 GIOCA';
+  return el('a', { class: 'play-btn', href: url, target: '_blank', rel: 'noopener noreferrer', text });
 }
 
 // Scheda di un gioco in arrivo (solo informazioni) o esterno (si apre in una nuova scheda)
 function buildSoonSection(game) {
+  // "online" solo se l'utente puo' aprirlo e il gioco non e' in anteprima (coming soon)
+  const live = game.status === 'external' && !game.preview;
+  const open = game.status === 'external' && !adminOnlyFor(game);
   const section = el('section', { class: 'game-section soon', id: `game-${game.id}`, 'aria-labelledby': `title-${game.id}` });
   section.style.setProperty('--c', game.color);
 
   const art = el('div', { class: 'game-art' },
     el('img', { src: game.image, alt: `Schermata di ${game.title}`, loading: 'lazy', decoding: 'async' }),
-    el('span', { class: game.status === 'external' ? 'soon-ribbon live' : 'soon-ribbon', text: game.status === 'external' ? 'ONLINE' : 'COMING SOON' }));
+    el('span', { class: live ? 'soon-ribbon live' : 'soon-ribbon', text: live ? 'ONLINE' : 'COMING SOON' }));
 
   const features = el('div', { class: 'badges' });
   for (const f of game.features || []) features.append(el('span', { class: 'badge feature', text: f }));
@@ -124,12 +131,14 @@ function buildSoonSection(game) {
     el('h4', { text: 'SCHEDA' }),
     el('ol', {},
       el('li', {}, el('span', { class: 'n', text: 'GENERE' }), el('span', { class: 's', text: game.genre || '-' })),
-      el('li', {}, el('span', { class: 'n', text: 'ACCESSO' }), el('span', { class: 's', text: game.tier === 'premium' ? 'PREMIUM' : 'TUTTI' })),
-      el('li', {}, el('span', { class: 'n', text: 'STATO' }), game.status === 'external'
+      el('li', {}, el('span', { class: 'n', text: 'ACCESSO' }), el('span', { class: 's', text: game.tier === 'admin' ? 'SOLO ADMIN' : game.tier === 'premium' ? 'PREMIUM' : 'TUTTI' })),
+      el('li', {}, el('span', { class: 'n', text: 'STATO' }), live
         ? el('span', { class: 's', text: 'DISPONIBILE' })
+        : open ? el('span', { class: 's soon-text', text: 'ANTEPRIMA' })
         : el('span', { class: 's soon-text', text: 'IN ARRIVO' }))),
-    el('p', { class: 'pb', text: game.status === 'external'
+    el('p', { class: 'pb', text: live
       ? 'Il gioco si apre in una nuova scheda, con il tuo accesso alla lobby.'
+      : open ? 'Anteprima riservata agli amministratori: si apre in una nuova scheda, con il tuo accesso alla lobby.'
       : 'Il cabinato e\' in preparazione: presto potrai giocarci direttamente dalla lobby.' }),
     badges);
 
@@ -391,7 +400,10 @@ async function main() {
   initDm(me.user, ROLE_LABEL);
 
   const locked = new URLSearchParams(window.location.search).get('locked');
-  if (locked) toast('Questo cabinato e\' riservato ai giocatori PREMIUM.');
+  if (locked) {
+    const g = games.find((x) => x.id === locked);
+    toast(g?.tier === 'admin' ? 'Questo cabinato e\' in arrivo: presto sara\' aperto a tutti.' : 'Questo cabinato e\' riservato ai giocatori PREMIUM.');
+  }
 }
 
 main().catch((e) => toast(e.message));

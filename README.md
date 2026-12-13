@@ -101,7 +101,7 @@ docker compose exec app node src/cli/set-admin.js <username> on
      games-lobby.game: shogun          # deve essere in ALLOWED_GAMES
      games-lobby.title: SHOGUN
    ```
-2. Controlla che l'id sia in `ALLOWED_GAMES` (di default `dominio-profondo,shogun,terre-perdute,labirinto,battlesim`).
+2. Controlla che l'id sia in `ALLOWED_GAMES` (di default `dominio-profondo,shogun,terre-perdute,labirinto,battlesim,ashgrove`).
 3. `docker compose --profile games create <servizio>`: il server compare nella Sala macchine.
 
 **Rischio residuo.** Il socket Docker equivale a un accesso root all'host. Qui lo vede solo la guardia, che ha un'allowlist di tre operazioni, un token, nessuna porta esposta e una rete interna raggiungibile solo dall'orchestratore.
@@ -140,7 +140,11 @@ In questa modalità (`docker-compose.traefik.yml`, scelto in `.env` con `COMPOSE
   - `--with-battlesim`: la scheda di Fratelli d'Armi apre `https://battlesim.babylonrocker.eu`, con lo stesso pass,
     ma **solo per giocatori PREMIUM e ADMIN**: i guest vedono il cabinato chiuso e la lobby li rifiuta anche in
     `/launch/battlesim` e in `/auth-check/battlesim` (a ogni richiesta verso il gioco, websocket compreso).
-  - `--without-shogun` / `--without-spacex` / `--without-continente` / `--without-labirinto` / `--without-battlesim` tolgono le schede.
+  - `--with-ashgrove`: la scheda di Ombre su Ashgrove apre `https://ashgrove.babylonrocker.eu`, con lo stesso pass,
+    ma per ora e' un'**anteprima solo per gli ADMIN**: la scheda resta "COMING SOON" per tutti e la lobby rifiuta
+    chi non e' admin anche in `/launch/ashgrove` e in `/auth-check/ashgrove` (a ogni richiesta verso il gioco).
+    Per aprirlo a tutti: in `app/src/games.js` togli `preview: true` e metti `tier: 'guest'` (o `'premium'`).
+  - `--without-shogun` / `--without-spacex` / `--without-continente` / `--without-labirinto` / `--without-battlesim` / `--without-ashgrove` tolgono le schede.
 
 Se in `.env` avevi impostato a mano `PUBLIC_ORIGIN`, toglilo: dietro Traefik vale `https://<LOBBY_DOMAIN>`.
 
