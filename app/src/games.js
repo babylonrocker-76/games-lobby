@@ -31,16 +31,17 @@ export const GAMES = Object.freeze({
     id: 'armata-stellare',
     title: 'ARMATA STELLARE',
     tagline: 'Flipper di battaglia galattica',
-    description: "La flotta ribelle della Nebulosa di Vela attacca la corazzata ORDA NERA. Rampa iperspaziale, orbita, squadriglia di caccia da abbattere, hangar e asteroidi: completa le missioni PATTUGLIA, INTERCETTA e SALTO per lanciare l'assalto finale, attracca due palline per il MULTIBALL e insegui i jackpot. Solo per giocatori PREMIUM.",
+    description: "La flotta ribelle della Nebulosa di Vela attacca la corazzata ORDA NERA. Rampa iperspaziale, orbita e orbita inversa con spinner, tunnel WARP a portali, squadriglia di caccia, hangar e asteroidi. Completa 5 missioni per l'assalto finale, raccogli 5 cristalli per scatenare la TEMPESTA STELLARE a 5 palline, cattura l'ANOMALIA, concatena le combo e sali di grado da CADETTO a LEGGENDA. Solo per giocatori PREMIUM.",
     controls: 'TELEFONO: tocca la meta\' sinistra o destra dello schermo (o i pulsanti in basso) per le palette, tieni premuto LANCIO per caricare la molla. Premere le palette sposta le corsie accese in alto. TASTIERA: FRECCE SX/DX o Z/M per le palette, SPAZIO per lanciare',
-    features: ['RAMPA', 'ORBITA', 'SQUADRIGLIA', 'HANGAR', '3 MISSIONI', 'MULTIBALL', 'JACKPOT', "TIRO D'ASSO", 'MOLTIPLICATORE x5'],
+    features: ['RAMPA', 'ORBITA + SPINNER', 'TUNNEL WARP', 'SQUADRIGLIA', 'HANGAR', '5 MISSIONI', 'TEMPESTA A 5 PALLINE', 'MULTIBALL', 'ANOMALIA', 'COMBO', 'PIOGGIA DI METEORE', 'GRADI'],
     tier: 'premium',
     color: '#ff8a00',
     server: 'CAB-03 / EU-WEST',
     capacity: 32,
-    // jackpot e super jackpot valgono molto: un bot con riflessi perfetti arriva a ~2000 pt/s
-    maxPointsPerSecond: 3000,
-    basePoints: 100000,
+    // jackpot, tempesta a 5 palline e anomalia valgono molto: un bot con riflessi perfetti
+    // sta sui 2000 pt/s e arriva a ~4500 pt/s nelle partite con la tempesta
+    maxPointsPerSecond: 6000,
+    basePoints: 200000,
   }),
   'neon-stack': Object.freeze({
     id: 'neon-stack',

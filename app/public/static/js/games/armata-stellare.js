@@ -1,10 +1,12 @@
 // ARMATA STELLARE - flipper di battaglia galattica, ambientazione originale pensata per lo smartphone.
 // La flotta ribelle della Nebulosa di Vela attacca la corazzata ORDA NERA.
-// Percorsi: orbita (corridoio a sinistra), rampa iperspaziale, squadriglia di 4 caccia (bersagli),
-// hangar della corazzata (buca), corsie in alto con moltiplicatore, asteroidi (bumper), slingshot.
-// Missioni: PATTUGLIA (3 orbite), INTERCETTA (abbatti la squadriglia), SALTO (3 rampe).
-// Completate tutte e tre: ASSALTO ALLA CORAZZATA (super jackpot nell'hangar).
-// Due rampe accendono l'ATTRACCO: 2 palline attraccate nell'hangar = MULTIBALL con jackpot sulla rampa.
+// Percorsi: orbita (e orbita inversa) con spinner, rampa iperspaziale, tunnel WARP a portali,
+// squadriglia di 4 caccia (bersagli), hangar della corazzata (buca), corsie in alto, asteroidi, slingshot.
+// Missioni: PATTUGLIA (3 orbite), INTERCETTA (squadriglia), SALTO (3 rampe), WARP (2 tunnel), METEORE (40 asteroidi).
+// Tutte e cinque: ASSALTO ALLA CORAZZATA (super jackpot nell'hangar), poi si sale di grado.
+// Ogni missione vale un CRISTALLO; con 5 cristalli l'hangar scatena la TEMPESTA STELLARE: multiball a 5 palline.
+// Altri bonus: multiball a 3 (attracco), ANOMALIA a tempo dopo il warp, combo, pioggia di meteore,
+// scudo ricaricato, pallina extra accesa dalla combo x4, tiro d'asso, moltiplicatore fino a x5.
 import { createLoop, Input, glow, noGlow, sfx, bindPointers, buzz } from './engine.js';
 
 export const SIZE = Object.freeze({ w: 450, h: 800 });
@@ -29,6 +31,9 @@ const ORANGE = '#ff8a00';
 const BLUE = '#3db8ff';
 const RED = '#ff3355';
 const GREEN = '#39ff14';
+const GOLD = '#ffe100';
+const VIOLET = '#c86bff';
+const RANKS = ['CADETTO', 'PILOTA', 'CAPITANO', 'COMMODORO', 'AMMIRAGLIO', 'LEGGENDA'];
 
 // ------------------------------ tavolo -------------------------------------
 const SEGS = [];
@@ -41,8 +46,9 @@ const ARC = { cx: (20 + LANE_OUT) / 2, cy: 210, r: (LANE_OUT - 20) / 2 };
     seg(px, py, x, y); px = x; py = y;
   }
   seg(20, ARC.cy, 20, 600);
-  seg(20, 600, 130, 700); // gli scivoli finiscono sul perno delle palette: niente tasche dove la pallina si ferma
-  seg(LANE_X, 612, 300, 700);
+  // gli scivoli arrivano tangenti al perno delle palette: niente tasche dove la pallina si ferma
+  seg(20, 600, 135.4, 694.1);
+  seg(LANE_X, 612, 294.7, 694);
   seg(LANE_X, 262, LANE_X, 790);
   seg(LANE_OUT, ARC.cy, LANE_OUT, 790);
   seg(LANE_X, BALL_HOME.y + R, LANE_OUT, BALL_HOME.y + R);
@@ -59,6 +65,8 @@ const ARC = { cx: (20 + LANE_OUT) / 2, cy: 210, r: (LANE_OUT - 20) / 2 };
   seg(362, 290, 362, 395);
   // imbocco della rampa iperspaziale
   seg(278, 382, 278, 412); seg(350, 382, 350, 412);
+  // imbocco del tunnel warp (al centro, sotto l'asteroide basso)
+  seg(202, 382, 202, 412); seg(240, 382, 240, 412);
 })();
 // squadriglia: 4 caccia abbattibili sulla faccia del muro interno
 const TARGETS = [0, 1, 2, 3].map((i) => ({ x: 61, y1: 292 + i * 32, y2: 314 + i * 32 }));
@@ -66,6 +74,10 @@ const BUMPERS = [{ x: 158, y: 250, r: 26 }, { x: 290, y: 250, r: 26 }, { x: 222,
 const ROLLOVERS = [{ x: 150, y: 110 }, { x: 225, y: 110 }, { x: 300, y: 110 }];
 const HANGAR = { x: 352, y: 186, r: 15 };
 const RAMP_MOUTH = { x1: 282, x2: 346, y1: 380, y2: 404 };
+const WARP_MOUTH = { x1: 205, x2: 237, y2: 404 };
+const WARP_OUT = { x: 226, y: 212 }; // il portale d'uscita si apre sotto la pancia della corazzata
+const WARP_TIME = 0.8;
+const SPINNER = { x: 380, y: 330 };
 // percorso (sopraelevato) della rampa: dall'imbocco, sopra la corazzata, giu' fino alla paletta sinistra
 const RAMP_PATH = [[314, 392], [338, 250], [318, 150], [226, 92], [132, 150], [100, 260], [92, 420], [96, 560], [106, 650]];
 const RAMP_TIME = 1.0;
@@ -79,9 +91,12 @@ const MISSIONS = [
   { key: 'orbit', name: 'PATTUGLIA', need: 3 },
   { key: 'squad', name: 'INTERCETTA', need: 1 },
   { key: 'ramp', name: 'SALTO', need: 3 },
+  { key: 'warp', name: 'WARP', need: 2 },
+  { key: 'meteor', name: 'METEORE', need: 40 },
 ];
+const freshProg = () => ({ orbit: 0, squad: 0, ramp: 0, warp: 0, meteor: 0 });
 
-// orbita: su per il corridoio destro, sotto l'arco, giu' per il corridoio sinistro
+// orbita: su per il corridoio destro, sotto l'arco, giu' per il corridoio sinistro (al contrario per l'inversa)
 const ORBIT_PATH = (() => {
   const pts = [[380, 380], [382, 240]];
   for (let a = 345; a >= 195; a -= 10) {
@@ -113,72 +128,119 @@ function closest(px, py, x1, y1, x2, y2) {
 }
 
 // ------------------------------ disegno ------------------------------------
+// fondo (spazio e nebulose) e sovrapposizione del tavolo sono separati: in mezzo scorrono le stelle
+let bgCache = null;
+function bgImage() {
+  if (bgCache) return bgCache;
+  const c = document.createElement('canvas');
+  c.width = SW; c.height = SH;
+  const g = c.getContext('2d');
+  const sky = g.createLinearGradient(0, 0, 0, SH);
+  sky.addColorStop(0, '#05021a'); sky.addColorStop(0.55, '#03010c'); sky.addColorStop(1, '#0a0312');
+  g.fillStyle = sky; g.fillRect(0, 0, SW, SH);
+  const nebula = (x, y, r, rgb, a) => {
+    const n = g.createRadialGradient(x, y, 4, x, y, r);
+    n.addColorStop(0, `rgba(${rgb},${a})`); n.addColorStop(1, `rgba(${rgb},0)`);
+    g.fillStyle = n; g.fillRect(0, 0, SW, SH);
+  };
+  nebula(120, 520, 320, '61,184,255', 0.2);
+  nebula(360, 300, 260, '255,51,85', 0.15);
+  nebula(240, 120, 200, '200,107,255', 0.14);
+  nebula(330, 680, 180, '255,138,0', 0.08);
+  bgCache = c;
+  return c;
+}
+
+const STARS = (() => {
+  let seed = 11;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  return Array.from({ length: 110 }, () => ({ x: rnd() * SW, y: rnd() * SH, z: 0.2 + rnd() * 0.8, tw: rnd() * TAU }));
+})();
+function drawStars(ctx, t, warp = 0) {
+  for (const st of STARS) {
+    const y = (st.y + t * (8 + 26 * st.z) * (1 + warp * 6)) % SH;
+    const a = 0.35 + 0.45 * st.z * (0.75 + 0.25 * Math.sin(t * 3 + st.tw));
+    ctx.globalAlpha = a;
+    ctx.fillStyle = st.z > 0.85 ? '#ffffff' : st.z > 0.5 ? '#9fd8ff' : '#7a74b0';
+    const sz = st.z > 0.85 ? 2 : 1;
+    ctx.fillRect(st.x, y, sz, sz + warp * 10 * st.z);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function offsetPath(g, path, off) {
+  g.beginPath();
+  path.forEach(([x, y], i) => {
+    const [nx, ny] = path[Math.min(i + 1, path.length - 1)]; const [qx, qy] = path[Math.max(i - 1, 0)];
+    const dx = nx - qx; const dy = ny - qy; const l = Math.hypot(dx, dy) || 1;
+    const ox = (-dy / l) * off; const oy = (dx / l) * off;
+    if (i) g.lineTo(x + ox, y + oy); else g.moveTo(x + ox, y + oy);
+  });
+}
+
 let tableCache = null;
 function tableImage() {
   if (tableCache) return tableCache;
   const c = document.createElement('canvas');
   c.width = SW; c.height = SH;
   const g = c.getContext('2d');
-  // spazio profondo con nebulosa e pianeta
-  g.fillStyle = '#03010c'; g.fillRect(0, 0, SW, SH);
-  const neb = g.createRadialGradient(120, 520, 10, 120, 520, 320);
-  neb.addColorStop(0, 'rgba(61,184,255,0.22)'); neb.addColorStop(1, 'rgba(61,184,255,0)');
-  g.fillStyle = neb; g.fillRect(0, 0, SW, SH);
-  const neb2 = g.createRadialGradient(360, 300, 10, 360, 300, 260);
-  neb2.addColorStop(0, 'rgba(255,51,85,0.16)'); neb2.addColorStop(1, 'rgba(255,51,85,0)');
-  g.fillStyle = neb2; g.fillRect(0, 0, SW, SH);
-  let seed = 7;
-  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-  for (let i = 0; i < 160; i++) {
-    const a = rnd(); g.fillStyle = a > 0.9 ? '#ffffff' : a > 0.6 ? '#9fd8ff' : '#55507a';
-    g.fillRect(rnd() * SW, rnd() * SH, a > 0.9 ? 2 : 1, a > 0.9 ? 2 : 1);
-  }
+  // pianeta con anelli
   const pl = g.createRadialGradient(196, 500, 6, 215, 520, 60);
   pl.addColorStop(0, '#ffcf8a'); pl.addColorStop(0.5, '#c4561a'); pl.addColorStop(1, '#2a0b05');
   g.fillStyle = pl; g.beginPath(); g.arc(215, 520, 52, 0, TAU); g.fill();
-  g.strokeStyle = 'rgba(255,207,138,0.5)'; g.lineWidth = 2;
+  g.save(); g.beginPath(); g.arc(215, 520, 52, 0, TAU); g.clip();
+  g.strokeStyle = 'rgba(80,20,0,0.35)'; g.lineWidth = 4;
+  for (let k = -3; k <= 3; k++) { g.beginPath(); g.ellipse(215, 520 + k * 14, 60, 6, -0.25, 0, TAU); g.stroke(); }
+  g.restore();
+  g.strokeStyle = 'rgba(255,207,138,0.55)'; g.lineWidth = 2;
   g.beginPath(); g.ellipse(215, 520, 86, 16, -0.25, 0, TAU); g.stroke();
+  g.strokeStyle = 'rgba(255,207,138,0.25)'; g.lineWidth = 5;
+  g.beginPath(); g.ellipse(215, 520, 96, 19, -0.25, 0, TAU); g.stroke();
   // corazzata ORDA NERA (sagoma originale) sotto l'arco
   g.save(); g.translate(226, 178);
-  g.fillStyle = '#1c1f2e'; g.strokeStyle = '#4a5270'; g.lineWidth = 2;
+  const hull = g.createLinearGradient(0, -30, 0, 18);
+  hull.addColorStop(0, '#3a4058'); hull.addColorStop(1, '#141724');
+  g.fillStyle = hull; g.strokeStyle = '#5a6488'; g.lineWidth = 2;
   g.beginPath();
   g.moveTo(-96, 6); g.lineTo(-70, -14); g.lineTo(-22, -18); g.lineTo(-12, -30); g.lineTo(12, -30); g.lineTo(22, -18);
   g.lineTo(70, -14); g.lineTo(96, 6); g.lineTo(60, 18); g.lineTo(-60, 18); g.closePath(); g.fill(); g.stroke();
-  g.fillStyle = RED; for (let i = -4; i <= 4; i++) g.fillRect(i * 16 - 2, 2, 4, 3);
-  g.fillStyle = BLUE; g.fillRect(-100, 2, 6, 8); g.fillRect(94, 2, 6, 8);
+  g.strokeStyle = 'rgba(127,212,255,0.25)'; g.lineWidth = 1;
+  g.beginPath(); g.moveTo(-70, -6); g.lineTo(70, -6); g.moveTo(-50, 10); g.lineTo(50, 10); g.stroke();
+  g.fillStyle = '#5a6488'; g.fillRect(-8, -38, 16, 8); g.fillRect(-2, -46, 4, 8);
   g.restore();
   // rampa iperspaziale (sopraelevata, traslucida)
   g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
-  g.strokeStyle = 'rgba(61,184,255,0.16)'; g.lineWidth = 30;
+  g.strokeStyle = 'rgba(61,184,255,0.14)'; g.lineWidth = 30;
   g.beginPath(); RAMP_PATH.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke();
-  g.shadowColor = BLUE; g.shadowBlur = 10; g.strokeStyle = 'rgba(61,184,255,0.55)'; g.lineWidth = 2;
-  for (const off of [-15, 15]) {
-    g.beginPath();
-    RAMP_PATH.forEach(([x, y], i) => {
-      const [nx, ny] = RAMP_PATH[Math.min(i + 1, RAMP_PATH.length - 1)]; const [qx, qy] = RAMP_PATH[Math.max(i - 1, 0)];
-      const dx = nx - qx; const dy = ny - qy; const l = Math.hypot(dx, dy) || 1;
-      const ox = (-dy / l) * off; const oy = (dx / l) * off;
-      if (i) g.lineTo(x + ox, y + oy); else g.moveTo(x + ox, y + oy);
-    });
-    g.stroke();
-  }
+  g.shadowColor = BLUE; g.shadowBlur = 10; g.strokeStyle = 'rgba(61,184,255,0.6)'; g.lineWidth = 2;
+  for (const off of [-15, 15]) { offsetPath(g, RAMP_PATH, off); g.stroke(); }
   g.restore();
-  // muri
-  g.save(); g.shadowColor = BLUE; g.shadowBlur = 12; g.lineCap = 'round';
+  // corridoio dell'orbita (guida tratteggiata)
+  g.save(); g.setLineDash([3, 7]); g.strokeStyle = 'rgba(61,184,255,0.35)'; g.lineWidth = 2;
+  g.beginPath(); ORBIT_PATH.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke();
+  g.restore();
+  // muri: alone + filo metallico
+  g.save(); g.lineCap = 'round';
   for (const s of SEGS) {
     if (s.kind === 'gate') continue;
-    g.strokeStyle = s.kind === 'sling' ? ORANGE : '#7fd4ff';
-    g.lineWidth = s.kind === 'sling' ? 5 : 4;
+    g.shadowColor = s.kind === 'sling' ? ORANGE : BLUE; g.shadowBlur = 12;
+    g.strokeStyle = s.kind === 'sling' ? ORANGE : '#4fb6ee';
+    g.lineWidth = s.kind === 'sling' ? 6 : 5;
+    g.beginPath(); g.moveTo(s.x1, s.y1); g.lineTo(s.x2, s.y2); g.stroke();
+  }
+  g.shadowBlur = 0;
+  for (const s of SEGS) {
+    if (s.kind === 'gate') continue;
+    g.strokeStyle = s.kind === 'sling' ? '#ffe2b8' : '#d8f2ff'; g.lineWidth = 1.2;
     g.beginPath(); g.moveTo(s.x1, s.y1); g.lineTo(s.x2, s.y2); g.stroke();
   }
   g.restore();
   // scritte del tavolo
-  g.globalAlpha = 0.55; g.textAlign = 'center';
-  g.font = '7px "Press Start 2P", monospace'; g.fillStyle = BLUE;
-  g.font = '6px "Press Start 2P", monospace'; g.fillText('ORBITA', 380, 444);
-  g.font = '7px "Press Start 2P", monospace';
-  g.fillText('RAMPA', 314, 424);
-  g.fillStyle = RED; g.fillText('HANGAR', HANGAR.x, HANGAR.y + 30);
+  g.globalAlpha = 0.6; g.textAlign = 'center'; g.textBaseline = 'top';
+  g.font = '6px "Press Start 2P", monospace';
+  g.fillStyle = BLUE; g.fillText('ORBITA', 380, 416); g.fillText('RAMPA', 314, 416);
+  g.fillStyle = VIOLET; g.fillText('WARP', 220, 416);
+  g.fillStyle = RED; g.fillText('HANGAR', HANGAR.x, HANGAR.y + 22);
   g.globalAlpha = 1;
   tableCache = c;
   return c;
@@ -190,27 +252,37 @@ function label(ctx, text, x, y, color, size = 12, align = 'left') {
   ctx.fillStyle = color; ctx.fillText(text, x, y);
 }
 
+// palette metalliche con bordo al neon
 function drawFlipper(ctx, f, angle, on) {
   const tx = f.px + Math.cos(angle) * FLIP_LEN; const ty = f.py + Math.sin(angle) * FLIP_LEN;
-  ctx.save(); glow(ctx, ORANGE, on ? 24 : 10);
-  ctx.strokeStyle = ORANGE; ctx.lineCap = 'round'; ctx.lineWidth = FLIP_R * 2;
+  ctx.save(); glow(ctx, ORANGE, on ? 26 : 10);
+  ctx.strokeStyle = ORANGE; ctx.lineCap = 'round'; ctx.lineWidth = FLIP_R * 2 + 2;
   ctx.beginPath(); ctx.moveTo(f.px, f.py); ctx.lineTo(tx, ty); ctx.stroke();
   noGlow(ctx);
-  ctx.strokeStyle = '#ffe2b8'; ctx.lineWidth = 3;
+  const nx = -Math.sin(angle) * FLIP_R; const ny = Math.cos(angle) * FLIP_R;
+  const metal = ctx.createLinearGradient(f.px - nx, f.py - ny, f.px + nx, f.py + ny);
+  metal.addColorStop(0, '#fff6e6'); metal.addColorStop(0.45, '#c9a27a'); metal.addColorStop(1, '#5a3510');
+  ctx.strokeStyle = metal; ctx.lineWidth = FLIP_R * 2 - 3;
   ctx.beginPath(); ctx.moveTo(f.px, f.py); ctx.lineTo(tx, ty); ctx.stroke();
+  ctx.fillStyle = '#e9eef8'; ctx.beginPath(); ctx.arc(f.px, f.py, 4, 0, TAU); ctx.fill();
   ctx.restore();
 }
 
 // asteroidi (bumper): roccia irregolare con anello di energia
 const ROCK = Array.from({ length: 11 }, (_, i) => 0.78 + 0.22 * Math.abs(Math.sin(i * 2.3)));
-function drawAsteroid(ctx, b, flash, t) {
+function drawAsteroid(ctx, b, flash, t, hot) {
   ctx.save(); ctx.translate(b.x, b.y);
-  glow(ctx, ORANGE, flash > 0 ? 34 : 12);
-  ctx.strokeStyle = flash > 0 ? '#fff' : ORANGE; ctx.lineWidth = 3;
+  const ring = hot ? RED : ORANGE;
+  glow(ctx, ring, flash > 0 ? 34 : 12);
+  ctx.strokeStyle = flash > 0 ? '#fff' : ring; ctx.lineWidth = 3;
   ctx.beginPath(); ctx.arc(0, 0, b.r, 0, TAU); ctx.stroke();
   noGlow(ctx);
+  ctx.strokeStyle = `rgba(255,138,0,${0.25 + 0.2 * Math.sin(t * 5)})`; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(0, 0, b.r + 4, t * 2, t * 2 + 2); ctx.stroke();
   ctx.rotate(t * 0.4);
-  ctx.fillStyle = flash > 0 ? '#ffd9a8' : '#5b4a44';
+  const rock = ctx.createRadialGradient(-6, -6, 2, 0, 0, b.r);
+  rock.addColorStop(0, flash > 0 ? '#fff0d8' : '#9a857a'); rock.addColorStop(1, flash > 0 ? '#ffb060' : '#3b2e2a');
+  ctx.fillStyle = rock;
   ctx.beginPath();
   ROCK.forEach((k, i) => { const a = (i / ROCK.length) * TAU; const rr = b.r * 0.78 * k; if (i) ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); else ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); });
   ctx.closePath(); ctx.fill();
@@ -220,7 +292,7 @@ function drawAsteroid(ctx, b, flash, t) {
 }
 
 // caccia nemico (bersaglio della squadriglia), visto dall'alto
-function drawFighter(ctx, tg, up, lit) {
+function drawFighter(ctx, tg, up, lit, t) {
   const cy = (tg.y1 + tg.y2) / 2;
   ctx.save(); ctx.translate(tg.x + 8, cy);
   if (!up) {
@@ -233,30 +305,228 @@ function drawFighter(ctx, tg, up, lit) {
   ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(-6, -10); ctx.lineTo(-2, 0); ctx.lineTo(-6, 10); ctx.closePath(); ctx.fill();
   noGlow(ctx);
   ctx.fillStyle = '#fff'; ctx.fillRect(0, -1.5, 5, 3);
+  ctx.fillStyle = `rgba(61,184,255,${0.5 + 0.5 * Math.sin(t * 20 + cy)})`; ctx.fillRect(-9, -1, 3, 2);
   ctx.restore();
 }
 
-function drawBall(ctx, x, y, scale = 1) {
+function drawBall(ctx, x, y, scale = 1, tint = '#8fa4c8') {
   ctx.save(); glow(ctx, '#ffffff', 14);
   const r = R * scale;
   const g = ctx.createRadialGradient(x - 3, y - 3, 1, x, y, r);
-  g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#8fa4c8');
+  g.addColorStop(0, '#ffffff'); g.addColorStop(0.6, '#d7e2f5'); g.addColorStop(1, tint);
   ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
   noGlow(ctx); ctx.restore();
 }
 
+// portale warp: anelli che ruotano
+function drawPortal(ctx, x, y, rx, ry, t, power) {
+  ctx.save(); ctx.translate(x, y);
+  glow(ctx, VIOLET, 10 + power * 20);
+  for (let k = 0; k < 3; k++) {
+    ctx.strokeStyle = k === 1 ? '#ffffff' : VIOLET;
+    ctx.globalAlpha = 0.35 + 0.25 * power + k * 0.1;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6 + k * 3, 5]);
+    ctx.lineDashOffset = (k % 2 ? 1 : -1) * t * 40;
+    ctx.beginPath(); ctx.ellipse(0, 0, rx - k * 5, ry - k * 2, 0, 0, TAU); ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  const core = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
+  core.addColorStop(0, `rgba(255,255,255,${0.25 + 0.4 * power})`); core.addColorStop(1, 'rgba(200,107,255,0)');
+  ctx.globalAlpha = 1; ctx.fillStyle = core;
+  ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, TAU); ctx.fill();
+  noGlow(ctx); ctx.restore();
+}
+
+function arrow(ctx, x, y, color, on) {
+  ctx.save();
+  if (on) glow(ctx, color, 14);
+  ctx.fillStyle = on ? color : 'rgba(255,255,255,0.12)';
+  ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 9, y + 14); ctx.lineTo(x + 9, y + 14); ctx.closePath(); ctx.fill();
+  noGlow(ctx); ctx.restore();
+}
+
+// luci della corazzata: inseguimento sui finestrini, allarme rosso durante l'assalto
+function drawShipLights(ctx, t, alarm) {
+  for (let i = -4; i <= 4; i++) {
+    const on = alarm ? Math.floor(t * 8) % 2 === 0 : (Math.floor(t * 10) % 9) === i + 4 || Math.sin(t * 2 + i) > 0.6;
+    ctx.fillStyle = on ? (alarm ? '#ffffff' : RED) : '#4a1018';
+    ctx.fillRect(226 + i * 16 - 2, 180, 4, 3);
+  }
+  const eng = 0.6 + 0.4 * Math.sin(t * 30);
+  ctx.save(); glow(ctx, BLUE, 12 * eng);
+  ctx.fillStyle = BLUE; ctx.fillRect(126, 180, 6, 8); ctx.fillRect(320, 180, 6, 8);
+  noGlow(ctx); ctx.restore();
+  if (alarm) {
+    ctx.save(); ctx.globalAlpha = 0.4 + 0.4 * Math.sin(t * 12); glow(ctx, RED, 24);
+    ctx.strokeStyle = RED; ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(130, 184); ctx.lineTo(156, 164); ctx.lineTo(204, 160); ctx.lineTo(214, 148); ctx.lineTo(238, 148); ctx.lineTo(248, 160);
+    ctx.lineTo(296, 164); ctx.lineTo(322, 184); ctx.lineTo(286, 196); ctx.lineTo(166, 196); ctx.closePath(); ctx.stroke();
+    noGlow(ctx); ctx.restore();
+  }
+}
+
+// frecce che scorrono sulla rampa
+function drawRampChevrons(ctx, t, hot) {
+  ctx.save();
+  ctx.strokeStyle = hot ? GOLD : 'rgba(61,184,255,0.55)'; ctx.lineWidth = 2;
+  for (let k = 0; k < 9; k++) {
+    const f = (k / 9 + t * 0.35) % 1;
+    const [x, y] = rampPoint(f); const [x2, y2] = rampPoint(Math.min(1, f + 0.01));
+    const a = Math.atan2(y2 - y, x2 - x);
+    ctx.save(); ctx.translate(x, y); ctx.rotate(a);
+    ctx.globalAlpha = 0.3 + 0.7 * Math.sin(f * Math.PI);
+    ctx.beginPath(); ctx.moveTo(-4, -7); ctx.lineTo(3, 0); ctx.lineTo(-4, 7); ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+let dotCache = null;
+function dotPattern(ctx) {
+  if (!dotCache) {
+    const c = document.createElement('canvas'); c.width = 3; c.height = 3;
+    const g = c.getContext('2d'); g.fillStyle = 'rgba(255,138,0,0.18)'; g.fillRect(0, 0, 2, 2);
+    dotCache = c;
+  }
+  return ctx.createPattern(dotCache, 'repeat');
+}
+
+// tavolo animato (schermata d'attesa e mini tavolo della locandina)
+function drawTableScene(ctx, t) {
+  ctx.drawImage(bgImage(), 0, 0);
+  drawStars(ctx, t);
+  ctx.drawImage(tableImage(), 0, 0);
+  drawRampChevrons(ctx, t, false);
+  drawShipLights(ctx, t, Math.floor(t / 3) % 2 === 1);
+  drawPortal(ctx, 220, 396, 22, 7, t, 0.5);
+  drawPortal(ctx, WARP_OUT.x, WARP_OUT.y, 18, 6, t, 0.5);
+  const pulse = Math.floor(t * 3) % 3;
+  BUMPERS.forEach((b, i) => drawAsteroid(ctx, b, i === pulse ? 1 : 0, t, false));
+  TARGETS.forEach((tg, i) => drawFighter(ctx, tg, true, (Math.floor(t * 4) % 4) === i, t));
+  for (let k = 0; k < 5; k++) {
+    const cx = 175 + k * 20; const on = k <= Math.floor(t * 1.5) % 6 - 1;
+    ctx.fillStyle = on ? VIOLET : '#2a1838';
+    ctx.beginPath(); ctx.moveTo(cx, 588); ctx.lineTo(cx + 6, 596); ctx.lineTo(cx, 604); ctx.lineTo(cx - 6, 596); ctx.closePath(); ctx.fill();
+  }
+  FLIPPERS.forEach((f, i) => drawFlipper(ctx, f, Math.sin(t * 4 + i * 2) > 0.6 ? f.up : f.rest, false));
+  const [rx, ry] = rampPoint((t * 0.5) % 1);
+  drawBall(ctx, rx, ry, 1.3);
+  const [ox, oy] = orbitPoint((t * 0.4 + 0.5) % 1);
+  drawBall(ctx, ox, oy, 1, VIOLET);
+}
+
+// caccia ribelle (vista laterale) per la locandina
+function drawRebel(ctx, x, y, sc, t) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(sc, sc);
+  const fl = 0.6 + 0.4 * Math.sin(t * 40 + x);
+  ctx.save(); glow(ctx, BLUE, 12);
+  ctx.fillStyle = `rgba(61,184,255,${fl})`;
+  ctx.beginPath(); ctx.moveTo(-14, -3); ctx.lineTo(-26 - 8 * fl, 0); ctx.lineTo(-14, 3); ctx.closePath(); ctx.fill();
+  noGlow(ctx); ctx.restore();
+  const hull = ctx.createLinearGradient(0, -8, 0, 8);
+  hull.addColorStop(0, '#ffe2b8'); hull.addColorStop(1, '#b85a00');
+  ctx.fillStyle = hull;
+  ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(-4, -5); ctx.lineTo(-14, -4); ctx.lineTo(-14, 4); ctx.lineTo(-4, 5); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = ORANGE;
+  ctx.beginPath(); ctx.moveTo(0, -4); ctx.lineTo(-12, -13); ctx.lineTo(-8, -4); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(0, 4); ctx.lineTo(-12, 13); ctx.lineTo(-8, 4); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = BLUE; ctx.fillRect(2, -2, 6, 3);
+  ctx.restore();
+}
+
+// locandina orizzontale per le schede della lobby e i cabinati della sala
+function drawPoster(ctx, w, h, t) {
+  // spazio profondo
+  ctx.drawImage(bgImage(), 0, 160, SW, (SW * h) / w, 0, 0, w, h);
+  const neb = ctx.createRadialGradient(w * 0.3, h * 0.35, 4, w * 0.3, h * 0.35, w * 0.55);
+  neb.addColorStop(0, 'rgba(200,107,255,0.22)'); neb.addColorStop(1, 'rgba(200,107,255,0)');
+  ctx.fillStyle = neb; ctx.fillRect(0, 0, w, h);
+  // stelle in salto iperspaziale
+  for (const st of STARS) {
+    const x = w - ((st.x / SW) * w + t * (30 + 160 * st.z)) % (w + 40);
+    const y = (st.y / SH) * h;
+    ctx.globalAlpha = 0.3 + 0.6 * st.z;
+    ctx.fillStyle = st.z > 0.85 ? '#ffffff' : st.z > 0.5 ? '#9fd8ff' : '#7a74b0';
+    ctx.fillRect(x, y, 1 + st.z * st.z * 14, st.z > 0.85 ? 2 : 1);
+  }
+  ctx.globalAlpha = 1;
+  // pianeta con anelli in basso a sinistra
+  const pr = h * 0.42; const px = w * 0.16; const py = h * 1.02;
+  const pl = ctx.createRadialGradient(px - pr * 0.3, py - pr * 0.4, pr * 0.1, px, py, pr);
+  pl.addColorStop(0, '#ffcf8a'); pl.addColorStop(0.5, '#c4561a'); pl.addColorStop(1, '#2a0b05');
+  ctx.fillStyle = pl; ctx.beginPath(); ctx.arc(px, py, pr, 0, TAU); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,207,138,0.5)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.ellipse(px, py, pr * 1.7, pr * 0.3, -0.18, Math.PI * 1.02, Math.PI * 1.98); ctx.stroke();
+
+  // mini tavolo inclinato sulla destra, con cornice al neon
+  const th = h * 0.9; const sc = th / SH; const tw = SW * sc;
+  const tx = w - tw - th * 0.08 - h * 0.05; const ty = h * 0.05;
+  ctx.save();
+  ctx.translate(tx, ty); ctx.transform(1, 0, -0.08, 1, th * 0.08, 0);
+  ctx.save(); glow(ctx, ORANGE, 18);
+  ctx.strokeStyle = ORANGE; ctx.lineWidth = 3; ctx.strokeRect(-3, -3, tw + 6, th + 6);
+  noGlow(ctx); ctx.restore();
+  ctx.beginPath(); ctx.rect(0, 0, tw, th); ctx.clip();
+  ctx.scale(sc, sc);
+  drawTableScene(ctx, t);
+  ctx.restore();
+  // riflesso sul vetro
+  ctx.save(); ctx.globalAlpha = 0.08; ctx.fillStyle = '#ffffff';
+  ctx.beginPath(); ctx.moveTo(tx + tw * 0.25, ty); ctx.lineTo(tx + tw * 0.55, ty); ctx.lineTo(tx + tw * 0.2, ty + th); ctx.lineTo(tx - tw * 0.1, ty + th); ctx.closePath(); ctx.fill();
+  ctx.restore();
+
+  // squadriglia ribelle che sfreccia verso il tavolo, con raffiche laser
+  const left = tx - h * 0.06;
+  for (let k = 0; k < 3; k++) {
+    const fx = left * (0.25 + 0.22 * k) + Math.sin(t * 1.3 + k * 2) * left * 0.06;
+    const fy = h * (0.18 + 0.1 * k) + Math.sin(t * 2 + k) * h * 0.03;
+    const shot = (t * 1.6 + k * 0.37) % 1;
+    ctx.save(); glow(ctx, RED, 8); ctx.strokeStyle = RED; ctx.lineWidth = 2;
+    const lx = fx + 20 + shot * (tx - fx);
+    ctx.globalAlpha = 1 - shot; ctx.beginPath(); ctx.moveTo(lx, fy); ctx.lineTo(lx + h * 0.08, fy); ctx.stroke();
+    noGlow(ctx); ctx.restore();
+    drawRebel(ctx, fx, fy, h / 225 * (0.8 + 0.15 * k), t);
+  }
+
+  // titolo
+  const fs = Math.floor(Math.min(h * 0.12, left / 8.6));
+  ctx.save(); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  ctx.font = `${fs}px "Press Start 2P", monospace`;
+  const lines = ['ARMATA', 'STELLARE'];
+  lines.forEach((ln, i) => {
+    const y = h * 0.66 + i * fs * 1.25;
+    ctx.fillStyle = '#3a1400'; ctx.fillText(ln, h * 0.06 + 3, y + 3);
+    glow(ctx, ORANGE, 16);
+    const gr = ctx.createLinearGradient(0, y - fs, 0, y);
+    gr.addColorStop(0, '#fff3d0'); gr.addColorStop(0.5, '#ffb347'); gr.addColorStop(1, '#ff5e00');
+    ctx.fillStyle = gr; ctx.fillText(ln, h * 0.06, y);
+    noGlow(ctx);
+  });
+  const subText = 'FLIPPER DI BATTAGLIA GALATTICA';
+  let sub = Math.max(5, Math.floor(fs * 0.34));
+  ctx.font = `${sub}px "Press Start 2P", monospace`;
+  while (sub > 4 && ctx.measureText(subText).width > left - h * 0.08) { sub -= 1; ctx.font = `${sub}px "Press Start 2P", monospace`; }
+  ctx.fillStyle = BLUE; ctx.fillText(subText, h * 0.06, h * 0.66 + fs * 1.25 + sub * 2.4);
+  if (Math.floor(t * 2) % 2 === 0) {
+    glow(ctx, VIOLET, 10); ctx.fillStyle = VIOLET;
+    ctx.fillText('TEMPESTA A 5 PALLINE', h * 0.06, h * 0.66 - fs * 1.35);
+    noGlow(ctx);
+  }
+  ctx.restore();
+  // linee di scansione leggere
+  ctx.fillStyle = 'rgba(0,0,0,0.12)';
+  for (let y = 0; y < h; y += 3) ctx.fillRect(0, y, w, 1);
+}
+
 export function drawPreview(ctx, w, h, t) {
+  if (w > h) { drawPoster(ctx, w, h, t); return; }
   ctx.fillStyle = '#03010c'; ctx.fillRect(0, 0, w, h);
   const sc = Math.min(w / SW, h / SH);
   ctx.save();
   ctx.translate((w - SW * sc) / 2, (h - SH * sc) / 2); ctx.scale(sc, sc);
-  ctx.drawImage(tableImage(), 0, 0);
-  const pulse = Math.floor(t * 3) % 3;
-  BUMPERS.forEach((b, i) => drawAsteroid(ctx, b, i === pulse ? 1 : 0, t));
-  TARGETS.forEach((tg, i) => drawFighter(ctx, tg, true, (Math.floor(t * 4) % 4) === i));
-  FLIPPERS.forEach((f, i) => drawFlipper(ctx, f, Math.sin(t * 4 + i * 2) > 0.6 ? f.up : f.rest, false));
-  const [rx, ry] = rampPoint((t * 0.5) % 1);
-  drawBall(ctx, rx, ry, 1.3);
+  drawTableScene(ctx, t);
   ctx.restore();
 }
 
@@ -269,12 +539,15 @@ export function createGame(canvas, hooks) {
     balls: [], charge: 0, charging: false, save: 0, over: false, drained: 0,
     flip: FLIPPERS.map((f) => ({ angle: f.rest, omega: 0, held: false })),
     targets: [true, true, true, true],
-    prog: { orbit: 0, squad: 0, ramp: 0 }, done: [false, false, false], level: 1,
+    prog: freshProg(), done: MISSIONS.map(() => false), level: 1,
     assault: false, lockLit: false, locked: 0, rampsForLock: 0, multiball: false, jackpot: 10000,
+    crystals: 0, storm: false, stormJackpots: 0,
+    hurry: null, combo: { n: 0, t: -9 }, comboCrystal: false, extraLit: false, extraGiven: false,
+    meteor: 0, streaks: [], spin: { a: 0, v: 0, acc: 0 },
     skillLane: -1, skillLive: false, saveGiven: false,
-    bumpHits: 0, bonus: 0, nextBall: 100000, squadReset: 0,
-    bumpFlash: [0, 0, 0], hangarFlash: 0, laneFlash: 0,
-    fx: [], texts: [], banner: null, shake: 0,
+    bumpHits: 0, bonus: 0, nextBall: 300000, squadReset: 0,
+    bumpFlash: [0, 0, 0], hangarFlash: 0, laneFlash: 0, warpFlash: 0,
+    fx: [], texts: [], banner: null, shake: 0, flash: null,
   };
   const touchFlip = [new Set(), new Set()];
   let touchLaunch = new Set();
@@ -297,8 +570,8 @@ export function createGame(canvas, hooks) {
     s.score += pts;
     hooks.onScore?.(s.score);
     if (s.score >= s.nextBall) {
-      s.nextBall += 150000; s.ballsLeft += 1; hooks.onLives?.(s.ballsLeft);
-      callout('PALLINA EXTRA!', GREEN);
+      s.nextBall += 600000; s.ballsLeft += 1; hooks.onLives?.(s.ballsLeft);
+      callout('PALLINA EXTRA!', GREEN, 'PUNTEGGIO RAGGIUNTO', 2);
     }
     return pts;
   }
@@ -307,10 +580,14 @@ export function createGame(canvas, hooks) {
       const a = Math.random() * TAU; const v = 40 + Math.random() * speed;
       s.fx.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.3 + Math.random() * 0.35, color });
     }
+    if (s.fx.length > 400) s.fx.splice(0, s.fx.length - 400);
   }
-  function callout(text, color, sub = '') {
-    s.banner = { text, color, sub, life: 2.2 };
+  // i messaggi importanti non vengono coperti subito da quelli minori
+  function callout(text, color, sub = '', prio = 1) {
+    if (s.banner && s.banner.prio > prio && s.banner.life > 0.9) return;
+    s.banner = { text, color, sub, life: 2.2, prio };
   }
+  function flash(color, life = 0.35) { s.flash = { color, life, max: life }; }
   function floatPts(x, y, pts, color) {
     s.texts.push({ text: String(pts), color, x, y, life: 0.8 });
   }
@@ -320,13 +597,24 @@ export function createGame(canvas, hooks) {
     s.balls.push({ x: BALL_HOME.x, y: BALL_HOME.y, vx: 0, vy: 0, st: 'lane', trail: [], rt: 0, hold: 0 });
     s.skillLane = Math.floor(Math.random() * 3); s.skillLive = true;
   }
-  const inPlay = () => s.balls.filter((b) => b.st !== 'gone');
+  const multi = () => s.multiball || s.storm;
 
   function ejectFromHangar(b, delay = 0) {
     b.st = 'held'; b.hold = delay; b.x = HANGAR.x; b.y = HANGAR.y; b.vx = 0; b.vy = 0;
   }
 
   // ------------------------------ regole ------------------------------------
+  function addCrystal(n, why) {
+    const before = s.crystals;
+    s.crystals = Math.min(5, s.crystals + n);
+    if (s.crystals >= 5 && before < 5) {
+      callout('TEMPESTA PRONTA', VIOLET, "5 CRISTALLI: ENTRA NELL'HANGAR", 3);
+      sfx('level'); flash(VIOLET);
+    } else if (s.crystals > before) {
+      s.texts.push({ text: `CRISTALLO ${why}`, color: VIOLET, x: 215, y: 580, life: 1.2 });
+    }
+  }
+
   function missionProgress(key) {
     const i = MISSIONS.findIndex((m) => m.key === key);
     if (s.done[i] || s.assault) return;
@@ -334,29 +622,81 @@ export function createGame(canvas, hooks) {
     if (s.prog[key] >= MISSIONS[i].need) {
       s.done[i] = true;
       const pts = addScore(5000 * s.level);
-      callout(`MISSIONE ${MISSIONS[i].name}`, GREEN, `COMPLETATA +${pts}`);
+      callout(`MISSIONE ${MISSIONS[i].name}`, GREEN, `COMPLETATA +${pts}`, 2);
       sfx('level'); buzz(40);
+      addCrystal(1, 'MISSIONE');
+      if (key === 'meteor') { s.meteor = 30; callout('PIOGGIA DI METEORE', ORANGE, 'ASTEROIDI x3 PER 30 SECONDI', 2); }
       if (s.done.every(Boolean)) {
         s.assault = true;
-        callout('ASSALTO ALLA CORAZZATA', RED, "MISSIONI COMPLETATE: COLPISCI L'HANGAR!");
+        callout('ASSALTO ALLA CORAZZATA', RED, "MISSIONI COMPLETATE: COLPISCI L'HANGAR!", 3);
+        flash(RED);
       }
     }
   }
 
-  function onOrbit(b) {
-    b.st = 'orbit'; b.rt = 0;
-    const pts = addScore(2000);
-    callout('ORBITA', BLUE, `+${pts}`); sfx('ufo');
+  // tiri maggiori in fila entro 4 secondi
+  function combo() {
+    s.combo.n = s.t - s.combo.t < 4 ? s.combo.n + 1 : 1;
+    s.combo.t = s.t;
+    const n = s.combo.n;
+    if (n < 2) return;
+    const pts = addScore(1500 * Math.min(n, 5)); // valore massimo da x5 in su
+    s.texts.push({ text: `COMBO x${n} +${pts}`, color: GOLD, x: 215, y: 400, life: 1.1 });
+    sfx('line');
+    if (n === 3 && !s.comboCrystal) { s.comboCrystal = true; addCrystal(1, 'COMBO'); }
+    if (n === 4 && !s.extraGiven && !s.extraLit) {
+      s.extraLit = true;
+      callout('PALLINA EXTRA ACCESA', GREEN, "COMBO x4: VAI ALL'HANGAR", 2);
+    }
+  }
+
+  function stormJackpot(x, y) {
+    s.stormJackpots += 1;
+    const pts = addScore(15000 * s.level, false);
+    callout('JACKPOT TEMPESTA', VIOLET, `+${pts}`, 2);
+    sfx('quad'); buzz(50); flash(VIOLET, 0.25);
+    burst(x, y, VIOLET, 18, 280);
+  }
+
+  function onOrbit(b, reverse) {
+    b.st = 'orbit'; b.rt = 0; b.rev = reverse;
+    s.spin.v = 18 + Math.random() * 8;
+    const pts = addScore(reverse ? 3500 : 2000);
+    sfx('ufo');
+    if (s.hurry) {
+      const hp = addScore(s.hurry.v, false);
+      callout('ANOMALIA CATTURATA', VIOLET, `+${hp}`, 3);
+      flash(VIOLET); sfx('quad'); buzz(80);
+      s.hurry = null;
+    } else callout(reverse ? 'ORBITA INVERSA' : 'ORBITA', BLUE, `+${pts}`);
+    if (s.storm) stormJackpot(380, 380);
     missionProgress('orbit');
+    combo();
+  }
+
+  function onWarp(b) {
+    b.st = 'warp'; b.rt = 0; s.warpFlash = 1;
+    const pts = addScore(2000);
+    sfx('level'); buzz(25);
+    burst(220, 396, VIOLET, 16, 200);
+    if (s.storm) stormJackpot(220, 396);
+    else if (!s.hurry && !s.multiball) {
+      s.hurry = { v: 20000 * s.level, t: 20 };
+      callout('ANOMALIA SPAZIALE', VIOLET, 'CATTURALA CON UN ORBITA!', 2);
+    } else callout('SALTO WARP', VIOLET, `+${pts}`);
+    missionProgress('warp');
+    combo();
   }
 
   function onRamp(b) {
     b.st = 'ramp'; b.rt = 0;
     sfx('jump'); buzz(15);
+    if (s.storm) { stormJackpot(314, 380); combo(); return; }
     if (s.multiball) {
       const pts = addScore(s.jackpot, false);
-      callout('JACKPOT!', '#ffe100', `+${pts}`); sfx('quad'); buzz(60);
+      callout('JACKPOT!', GOLD, `+${pts}`, 2); sfx('quad'); buzz(60); flash(GOLD, 0.2);
       s.jackpot += 5000;
+      combo();
       return;
     }
     const pts = addScore(1500);
@@ -364,34 +704,56 @@ export function createGame(canvas, hooks) {
     s.rampsForLock += 1;
     if (!s.lockLit && s.rampsForLock >= 2) {
       s.lockLit = true; s.rampsForLock = 0;
-      callout('ATTRACCO PRONTO', BLUE, "ENTRA NELL'HANGAR");
-    } else if (!s.banner || s.banner.life < 1.6) callout('SALTO IPERSPAZIALE', BLUE, `+${pts}`);
+      callout('ATTRACCO PRONTO', BLUE, "ENTRA NELL'HANGAR", 2);
+    } else callout('SALTO IPERSPAZIALE', BLUE, `+${pts}`);
+    combo();
+  }
+
+  function startStorm(b) {
+    s.storm = true; s.crystals = 0; s.save = 30; s.stormJackpots = 0;
+    s.lockLit = false;
+    callout('TEMPESTA STELLARE', VIOLET, '5 PALLINE - OGNI TIRO E JACKPOT', 3);
+    sfx('level'); buzz(150); flash(VIOLET, 0.6); s.shake = 0.6;
+    for (let i = 0; i < 8; i++) burst(226 + (Math.random() - 0.5) * 300, 300 + (Math.random() - 0.5) * 300, VIOLET, 14, 260);
+    ejectFromHangar(b, 0.8);
+    for (let i = 0; i < 4; i++) {
+      s.balls.push({ x: HANGAR.x, y: HANGAR.y, vx: 0, vy: 0, st: 'held', hold: 1.3 + i * 0.5, trail: [], rt: 0 });
+    }
   }
 
   function onHangar(b) {
     s.hangarFlash = 1; burst(HANGAR.x, HANGAR.y, RED, 16); buzz(30);
+    if (s.extraLit) {
+      s.extraLit = false; s.extraGiven = true; s.ballsLeft += 1; hooks.onLives?.(s.ballsLeft);
+      callout('PALLINA EXTRA!', GREEN, 'UNA PALLINA IN PIU', 2); sfx('bonus');
+    }
     if (s.assault) {
       const pts = addScore(50000 * s.level, false);
-      callout('CORAZZATA DISTRUTTA!', '#ffe100', `SUPER JACKPOT +${pts}`); sfx('quad'); buzz(150); s.shake = 0.8;
+      callout('CORAZZATA DISTRUTTA!', GOLD, `SUPER JACKPOT +${pts}`, 3); sfx('quad'); buzz(150); s.shake = 0.8;
+      flash('#ffffff', 0.5);
       for (let i = 0; i < 6; i++) burst(226 + (Math.random() - 0.5) * 180, 175 + (Math.random() - 0.5) * 40, i % 2 ? ORANGE : RED, 20, 300);
-      s.assault = false; s.done = [false, false, false]; s.prog = { orbit: 0, squad: 0, ramp: 0 }; s.level += 1;
+      s.assault = false; s.done = MISSIONS.map(() => false); s.prog = freshProg(); s.level += 1;
       s.targets = [true, true, true, true];
+      addCrystal(2, 'ASSALTO');
+      s.texts.push({ text: `GRADO: ${RANKS[Math.min(RANKS.length - 1, s.level - 1)]}`, color: GOLD, x: 215, y: 540, life: 2.4 });
       ejectFromHangar(b, 1.5);
       return;
     }
+    if (s.storm) { stormJackpot(HANGAR.x, HANGAR.y); ejectFromHangar(b, 0.6); combo(); return; }
+    if (s.crystals >= 5 && !s.multiball) { startStorm(b); return; }
     if (s.lockLit && !s.multiball) {
       s.locked += 1; s.lockLit = false;
       if (s.locked >= 2) {
         // multiball: le palline attraccate ripartono insieme a questa
         s.locked = 0; s.multiball = true; s.jackpot = 10000; s.save = 10;
-        callout('MULTIBALL!', '#ffe100', 'JACKPOT SULLA RAMPA'); sfx('level'); buzz(100);
+        callout('MULTIBALL!', GOLD, 'JACKPOT SULLA RAMPA', 3); sfx('level'); buzz(100); flash(GOLD, 0.4);
         ejectFromHangar(b, 0.6);
         for (let i = 0; i < 2; i++) {
           s.balls.push({ x: HANGAR.x, y: HANGAR.y, vx: 0, vy: 0, st: 'held', hold: 1.2 + i * 0.6, trail: [], rt: 0 });
         }
         return;
       }
-      callout(`PALLINA ATTRACCATA ${s.locked}`, BLUE, 'NUOVA PALLINA AL LANCIO');
+      callout(`PALLINA ATTRACCATA ${s.locked}`, BLUE, 'NUOVA PALLINA AL LANCIO', 2);
       sfx('bonus');
       b.st = 'gone';
       laneBall();
@@ -399,6 +761,7 @@ export function createGame(canvas, hooks) {
     }
     const pts = addScore(2500);
     callout('HANGAR', RED, `+${pts}`); sfx('bonus');
+    combo();
     ejectFromHangar(b, 1.0);
   }
 
@@ -410,7 +773,9 @@ export function createGame(canvas, hooks) {
     if (s.targets.every((t) => !t)) {
       const p2 = addScore(5000);
       callout('SQUADRIGLIA ABBATTUTA', GREEN, `+${p2}`);
+      if (s.storm) stormJackpot(70, 350);
       missionProgress('squad');
+      combo();
       s.squadReset = 1.5; // la squadriglia torna dopo un attimo
     }
   }
@@ -418,13 +783,18 @@ export function createGame(canvas, hooks) {
   function onRollover(i) {
     if (s.skillLive) {
       s.skillLive = false;
-      if (i === s.skillLane) { const pts = addScore(10000, false); callout("TIRO D'ASSO!", '#ffe100', `+${pts}`); sfx('bonus'); }
+      if (i === s.skillLane) { const pts = addScore(10000, false); callout("TIRO D'ASSO!", GOLD, `+${pts}`, 2); sfx('bonus'); }
     }
     if (s.lanes[i]) { addScore(100); return; }
     s.lanes[i] = true; addScore(500); sfx('jump');
     if (s.lanes.every(Boolean)) {
       s.mult = Math.min(5, s.mult + 1); s.lanes = [false, false, false]; s.laneFlash = 1;
-      addScore(2000); callout(`MOLTIPLICATORE x${s.mult}`, GREEN); sfx('level');
+      addScore(2000);
+      if (s.mult >= 3 && !multi()) {
+        s.save = Math.max(s.save, 10);
+        callout(`MOLTIPLICATORE x${s.mult}`, GREEN, 'SCUDO RICARICATO 10 SECONDI');
+      } else callout(`MOLTIPLICATORE x${s.mult}`, GREEN);
+      sfx('level');
     }
   }
 
@@ -435,24 +805,29 @@ export function createGame(canvas, hooks) {
     s.ballsLeft -= 1; hooks.onLives?.(s.ballsLeft);
     s.shake = 0.4; sfx('hit'); buzz(80);
     s.mult = 1; s.lanes = [false, false, false]; s.lockLit = false;
-    if (s.ballsLeft <= 0) { s.over = true; callout('FINE MISSIONE', RED, `BONUS +${bonus}`); sfx('over'); hooks.onGameOver?.(s.score); return; }
-    callout(`BONUS +${bonus}`, ORANGE, `PALLINE ${s.ballsLeft}`);
+    s.hurry = null; s.combo = { n: 0, t: -9 }; s.meteor = 0;
+    if (s.ballsLeft <= 0) { s.over = true; callout('FINE MISSIONE', RED, `BONUS +${bonus}`, 3); sfx('over'); hooks.onGameOver?.(s.score); return; }
+    callout(`BONUS +${bonus}`, ORANGE, `PALLINE ${s.ballsLeft}`, 3);
     s.drained = 1.4;
   }
 
   function drain(b) {
     b.st = 'gone';
     if (s.save > 0) {
-      callout('SCUDO DEFLETTORE', BLUE, 'PALLINA SALVATA'); sfx('bonus');
-      if (s.multiball) ejectFromHangar(b, 0.5); else { s.save = 0; laneBall(); }
+      callout('SCUDO DEFLETTORE', BLUE, 'PALLINA SALVATA');
+      sfx('bonus');
+      if (multi()) ejectFromHangar(b, 0.5); else { s.save = 0; laneBall(); }
       return;
     }
     const left = s.balls.filter((x) => x.st !== 'gone' && x !== b);
     if (left.length) {
-      if (s.multiball && left.length === 1) { s.multiball = false; callout('FINE MULTIBALL', ORANGE); }
+      if (left.length === 1) {
+        if (s.storm) { s.storm = false; callout('FINE TEMPESTA', VIOLET, `${s.stormJackpots} JACKPOT`, 2); }
+        if (s.multiball) { s.multiball = false; callout('FINE MULTIBALL', ORANGE); }
+      }
       return;
     }
-    s.multiball = false;
+    s.multiball = false; s.storm = false;
     loseBall();
   }
 
@@ -523,9 +898,10 @@ export function createGame(canvas, hooks) {
         const out = Math.max(560, Math.hypot(b.vx, b.vy) * 0.9);
         b.vx = nx * out; b.vy = ny * out;
         if (s.bumpFlash[i] <= 0.05) {
-          const pts = addScore(100); s.bonus += 100; s.bumpHits += 1;
-          floatPts(bm.x, bm.y - 34, pts, ORANGE);
+          const pts = addScore(s.meteor > 0 ? 300 : 100); s.bonus += 100; s.bumpHits += 1;
+          floatPts(bm.x, bm.y - 34, pts, s.meteor > 0 ? RED : ORANGE);
           sfx('pickup'); buzz(10); burst(bm.x + nx * bm.r, bm.y + ny * bm.r, ORANGE, 10);
+          missionProgress('meteor');
           if (s.bumpHits % 25 === 0) { const p2 = addScore(5000); callout('CAMPO DI ASTEROIDI', ORANGE, `+${p2}`); }
         }
         s.bumpFlash[i] = 0.12;
@@ -533,10 +909,14 @@ export function createGame(canvas, hooks) {
     });
     if (b.st === 'lane' && b.y < 215) b.st = 'play';
     if (b.st !== 'play') return;
-    // orbita: sale veloce in un corridoio laterale, gira sotto l'arco e scende dall'altro
-    if (b.x > 362 && b.x < LANE_X && b.y > 290 && b.y < 385 && b.vy < -420) { onOrbit(b); return; }
-    // rampa: imbocco attraversato verso l'alto con abbastanza velocita'
-    if (b.x > RAMP_MOUTH.x1 && b.x < RAMP_MOUTH.x2 && py >= RAMP_MOUTH.y2 - 4 && b.y < RAMP_MOUTH.y2 && b.vy < -320) { onRamp(b); return; }
+    // orbita: sale veloce nel corridoio destro, gira sotto l'arco e scende dall'altro
+    if (b.x > 362 && b.x < LANE_X && b.y > 290 && b.y < 385 && b.vy < -420) { onOrbit(b, false); return; }
+    // orbita inversa: su per il corridoio sinistro
+    if (b.x > 22 && b.x < 56 && b.y > 300 && b.y < 440 && b.vy < -420) { onOrbit(b, true); return; }
+    // rampa e warp: imbocco attraversato verso l'alto con abbastanza velocita'
+    const up = py >= RAMP_MOUTH.y2 - 4 && b.y < RAMP_MOUTH.y2 && b.vy < -320;
+    if (up && b.x > RAMP_MOUTH.x1 && b.x < RAMP_MOUTH.x2) { onRamp(b); return; }
+    if (up && b.x > WARP_MOUTH.x1 && b.x < WARP_MOUTH.x2) { onWarp(b); return; }
     // hangar
     if (Math.hypot(b.x - HANGAR.x, b.y - HANGAR.y) < HANGAR.r - 2) { onHangar(b); return; }
     ROLLOVERS.forEach((r, i) => {
@@ -567,6 +947,8 @@ export function createGame(canvas, hooks) {
     s.save = Math.max(0, s.save - dt);
     s.laneFlash = Math.max(0, s.laneFlash - dt);
     s.hangarFlash = Math.max(0, s.hangarFlash - dt);
+    s.warpFlash = Math.max(0, s.warpFlash - dt * 1.5);
+    if (s.flash) { s.flash.life -= dt; if (s.flash.life <= 0) s.flash = null; }
     if (s.squadReset > 0) { s.squadReset -= dt; if (s.squadReset <= 0) s.targets = [true, true, true, true]; }
     for (let i = 0; i < 3; i++) s.bumpFlash[i] = Math.max(0, s.bumpFlash[i] - dt);
     for (const f of s.fx) { f.x += f.vx * dt; f.y += f.vy * dt; f.life -= dt; }
@@ -574,10 +956,29 @@ export function createGame(canvas, hooks) {
     for (const tx of s.texts) { tx.life -= dt; tx.y -= 40 * dt; }
     s.texts = s.texts.filter((tx) => tx.life > 0);
     if (s.banner) { s.banner.life -= dt; if (s.banner.life <= 0) s.banner = null; }
+    // spinner dell'orbita: ogni giro completo vale punti
+    if (s.spin.v > 0.3) {
+      s.spin.a += s.spin.v * dt * TAU; s.spin.acc += s.spin.v * dt;
+      s.spin.v *= Math.exp(-dt * 0.9);
+      while (s.spin.acc >= 1) { s.spin.acc -= 1; addScore(200); if (Math.random() < 0.5) sfx('move'); }
+    } else s.spin.v = 0;
+    // pioggia di meteore: scie sullo sfondo
+    for (const m of s.streaks) { m.x += m.vx * dt; m.y += m.vy * dt; m.life -= dt; }
+    s.streaks = s.streaks.filter((m) => m.life > 0);
+    if (s.meteor > 0) {
+      s.meteor -= dt;
+      if (Math.random() < dt * 8) s.streaks.push({ x: Math.random() * SW + 80, y: -20, vx: -220 - Math.random() * 120, vy: 380 + Math.random() * 200, life: 1.8 });
+      if (s.meteor <= 0) callout('FINE PIOGGIA DI METEORE', ORANGE);
+    }
     if (s.over) { input.endFrame(); return; }
+    // anomalia: il valore scende finche' non la catturi con un'orbita
+    if (s.hurry) {
+      s.hurry.t -= dt; s.hurry.v = Math.max(2500 * s.level, s.hurry.v - 800 * s.level * dt);
+      if (s.hurry.t <= 0) { s.hurry = null; callout('ANOMALIA SVANITA', '#888'); }
+    }
     if (s.drained > 0) {
       s.drained -= dt;
-      if (s.drained <= 0) { s.balls = []; s.saveGiven = false; laneBall(); }
+      if (s.drained <= 0) { s.balls = []; s.saveGiven = false; s.comboCrystal = false; laneBall(); }
       input.endFrame();
       return;
     }
@@ -605,13 +1006,13 @@ export function createGame(canvas, hooks) {
       s.charging = false;
       if (laneB) {
         laneB.vy = -(1320 + 360 * s.charge);
-        if (!s.multiball && !s.saveGiven) { s.save = 7; s.saveGiven = true; } // scudo una sola volta per pallina
+        if (!multi() && !s.saveGiven) { s.save = 7; s.saveGiven = true; } // scudo una sola volta per pallina
         sfx('jump'); buzz(20);
       }
       s.charge = 0;
     }
 
-    // palline nell'hangar e sulla rampa
+    // palline nell'hangar, sulla rampa, in orbita e nel tunnel warp
     for (const b of s.balls) {
       if (b.st === 'held') {
         b.hold -= dt;
@@ -623,9 +1024,17 @@ export function createGame(canvas, hooks) {
         if (b.rt >= 1) { b.st = 'play'; b.vx = 70; b.vy = 260; }
       } else if (b.st === 'orbit') {
         b.rt += dt / ORBIT_TIME;
-        const [x, y] = orbitPoint(Math.min(1, b.rt));
+        const f = Math.min(1, b.rt);
+        const [x, y] = orbitPoint(b.rev ? 1 - f : f);
         b.x = x; b.y = y;
-        if (b.rt >= 1) { b.st = 'play'; b.vx = 20; b.vy = 420; }
+        if (b.rt >= 1) { b.st = 'play'; if (b.rev) { b.vx = 0; b.vy = 300; } else { b.vx = 20; b.vy = 420; } }
+      } else if (b.st === 'warp') {
+        b.rt += dt / WARP_TIME;
+        if (b.rt >= 1) {
+          b.st = 'play'; b.x = WARP_OUT.x; b.y = WARP_OUT.y;
+          b.vx = (Math.random() - 0.5) * 360; b.vy = 80;
+          s.warpFlash = 1; burst(WARP_OUT.x, WARP_OUT.y, VIOLET, 18, 240); sfx('drop');
+        }
       }
     }
 
@@ -653,8 +1062,23 @@ export function createGame(canvas, hooks) {
   function render() {
     ctx.save();
     if (s.shake > 0) ctx.translate((Math.random() - 0.5) * 14 * s.shake, (Math.random() - 0.5) * 14 * s.shake);
+    ctx.drawImage(bgImage(), 0, 0);
+    drawStars(ctx, s.t, s.storm ? 0.6 : s.warpFlash * 0.8);
+    // scie della pioggia di meteore (dietro al tavolo)
+    for (const m of s.streaks) {
+      ctx.globalAlpha = Math.min(1, m.life);
+      const grd = ctx.createLinearGradient(m.x, m.y, m.x - m.vx * 0.12, m.y - m.vy * 0.12);
+      grd.addColorStop(0, '#ffd9a8'); grd.addColorStop(1, 'rgba(255,138,0,0)');
+      ctx.strokeStyle = grd; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(m.x - m.vx * 0.12, m.y - m.vy * 0.12); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
     ctx.drawImage(tableImage(), 0, 0);
     const blink = Math.floor(s.t * 6) % 2 === 0;
+
+    drawShipLights(ctx, s.t, s.assault);
+    const rampHot = s.multiball || s.storm || (!s.lockLit && s.rampsForLock === 1);
+    drawRampChevrons(ctx, s.t, rampHot);
 
     // corsie in alto (quella del tiro d'asso lampeggia)
     ROLLOVERS.forEach((r, i) => {
@@ -664,42 +1088,71 @@ export function createGame(canvas, hooks) {
       ctx.beginPath(); ctx.arc(r.x, r.y, 7, 0, TAU); ctx.fill();
       noGlow(ctx); ctx.restore();
     });
-    label(ctx, `x${s.mult}`, 226, 136, s.mult > 1 ? GREEN : '#4a6a42', 11, 'center');
+    label(ctx, `x${s.mult}`, 226, 66, s.mult > 1 ? GREEN : '#4a6a42', 9, 'center');
 
-    // hangar della corazzata
-    const hangarHot = s.assault || (s.lockLit && !s.multiball);
-    ctx.save(); glow(ctx, RED, s.hangarFlash > 0 || (hangarHot && blink) ? 26 : 8);
-    ctx.fillStyle = '#0a0004'; ctx.strokeStyle = hangarHot ? (s.assault ? RED : BLUE) : '#7a2030'; ctx.lineWidth = 3;
+    // hangar della corazzata: il colore dice cosa succede se ci entri
+    let hot = null;
+    if (s.assault) hot = ['ASSALTO', RED];
+    else if (s.storm) hot = ['JACKPOT', VIOLET];
+    else if (s.crystals >= 5 && !s.multiball) hot = ['TEMPESTA', VIOLET];
+    else if (s.lockLit && !s.multiball) hot = ['ATTRACCO', BLUE];
+    else if (s.extraLit) hot = ['EXTRA', GREEN];
+    ctx.save(); glow(ctx, hot ? hot[1] : RED, s.hangarFlash > 0 || (hot && blink) ? 26 : 8);
+    ctx.fillStyle = '#0a0004'; ctx.strokeStyle = hot ? hot[1] : '#7a2030'; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.arc(HANGAR.x, HANGAR.y, HANGAR.r, 0, TAU); ctx.fill(); ctx.stroke();
     noGlow(ctx); ctx.restore();
-    if (hangarHot && blink) label(ctx, s.assault ? 'ASSALTO' : 'ATTRACCO', HANGAR.x, HANGAR.y - 32, s.assault ? RED : BLUE, 7, 'center');
+    if (hot && blink) label(ctx, hot[0], HANGAR.x, HANGAR.y - 30, hot[1], 7, 'center');
 
-    // freccia della rampa (accesa quando vale di piu')
-    const rampHot = s.multiball || (!s.lockLit && s.rampsForLock === 1);
-    ctx.fillStyle = rampHot && blink ? '#ffe100' : 'rgba(61,184,255,0.5)';
-    ctx.beginPath(); ctx.moveTo(314, 360); ctx.lineTo(304, 376); ctx.lineTo(324, 376); ctx.fill();
-    // freccia dell'orbita
-    ctx.fillStyle = !s.done[0] && blink ? BLUE : 'rgba(61,184,255,0.4)';
-    ctx.beginPath(); ctx.moveTo(380, 410); ctx.lineTo(371, 426); ctx.lineTo(389, 426); ctx.fill();
+    // spinner all'ingresso dell'orbita
+    const sh = Math.abs(Math.cos(s.spin.a));
+    ctx.save(); if (s.spin.v > 1) glow(ctx, BLUE, 12);
+    ctx.fillStyle = s.spin.v > 1 ? '#d8f2ff' : '#3a6a88';
+    ctx.fillRect(SPINNER.x - 13, SPINNER.y - 1 - sh * 5, 26, 2 + sh * 10);
+    noGlow(ctx); ctx.restore();
+    ctx.fillStyle = '#7fd4ff'; ctx.fillRect(SPINNER.x - 16, SPINNER.y - 1, 3, 2); ctx.fillRect(SPINNER.x + 13, SPINNER.y - 1, 3, 2);
 
-    BUMPERS.forEach((bm, i) => drawAsteroid(ctx, bm, s.bumpFlash[i], s.t));
-    TARGETS.forEach((tg, i) => drawFighter(ctx, tg, s.targets[i], false));
+    // portali warp
+    drawPortal(ctx, 220, 396, 22, 7, s.t, s.warpFlash || (s.done[3] ? 0.2 : 0.5));
+    drawPortal(ctx, WARP_OUT.x, WARP_OUT.y, 18, 6, s.t * 1.4, s.warpFlash);
+
+    // frecce dei tiri: lampeggiano quando il tiro fa avanzare qualcosa
+    arrow(ctx, 380, 394, s.hurry ? VIOLET : BLUE, (s.hurry || !s.done[0] || s.storm) && blink);
+    arrow(ctx, 314, 362, rampHot ? GOLD : BLUE, (rampHot || !s.done[2]) && blink);
+    arrow(ctx, 220, 362, VIOLET, (!s.done[3] || s.storm || !s.hurry) && !blink);
+
+    BUMPERS.forEach((bm, i) => drawAsteroid(ctx, bm, s.bumpFlash[i], s.t, s.meteor > 0));
+    TARGETS.forEach((tg, i) => drawFighter(ctx, tg, s.targets[i], !s.done[1] && blink && i === Math.floor(s.t * 5) % 4, s.t));
     FLIPPERS.forEach((f, i) => drawFlipper(ctx, f, s.flip[i].angle, s.flip[i].held));
 
     // pannello missioni (sopra il pianeta)
     MISSIONS.forEach((m, i) => {
-      const x = 92 + i * 92; const y = 432;
+      const x = 72 + i * 72; const y = 432;
       const done = s.done[i];
-      ctx.fillStyle = done ? GREEN : s.assault ? RED : 'rgba(255,255,255,0.08)';
-      ctx.fillRect(x - 40, y, 80, 18);
-      label(ctx, m.name, x, y + 5, done ? '#03010c' : '#cfe8ff', 6, 'center');
+      ctx.fillStyle = done ? GREEN : s.assault ? (blink ? RED : '#55101c') : 'rgba(255,255,255,0.08)';
+      ctx.fillRect(x - 33, y, 66, 16);
+      ctx.strokeStyle = done ? GREEN : 'rgba(127,212,255,0.35)'; ctx.lineWidth = 1; ctx.strokeRect(x - 33, y, 66, 16);
+      label(ctx, m.name, x, y + 5, done ? '#03010c' : '#cfe8ff', 5, 'center');
       const p = Math.min(m.need, s.prog[m.key]);
-      if (m.need > 1) for (let k = 0; k < m.need; k++) { ctx.fillStyle = k < p || done ? GREEN : '#333'; ctx.fillRect(x - 12 + k * 10, y + 22, 7, 3); }
+      if (m.need > 5) {
+        ctx.fillStyle = '#333'; ctx.fillRect(x - 25, y + 20, 50, 3);
+        ctx.fillStyle = ORANGE; ctx.fillRect(x - 25, y + 20, done ? 50 : (50 * p) / m.need, 3);
+      } else if (m.need > 1) {
+        for (let k = 0; k < m.need; k++) { ctx.fillStyle = k < p || done ? GREEN : '#333'; ctx.fillRect(x - m.need * 5 + 2 + k * 10, y + 20, 7, 3); }
+      }
     });
-    // spie d'attracco
+    // cristalli (5 = tempesta) e spie d'attracco
+    for (let k = 0; k < 5; k++) {
+      const on = k < s.crystals;
+      const cx = 175 + k * 20; const cy = 596;
+      ctx.save(); if (on) glow(ctx, VIOLET, s.crystals >= 5 && blink ? 22 : 10);
+      ctx.fillStyle = on ? VIOLET : '#2a1838';
+      ctx.beginPath(); ctx.moveTo(cx, cy - 8); ctx.lineTo(cx + 6, cy); ctx.lineTo(cx, cy + 8); ctx.lineTo(cx - 6, cy); ctx.closePath(); ctx.fill();
+      if (on) { ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.fillRect(cx - 2, cy - 4, 2, 3); }
+      noGlow(ctx); ctx.restore();
+    }
     for (let k = 0; k < 2; k++) {
       ctx.fillStyle = k < s.locked ? BLUE : '#1b2a3a';
-      ctx.beginPath(); ctx.arc(205 + k * 20, 600, 5, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.arc(205 + k * 20, 618, 4, 0, TAU); ctx.fill();
     }
 
     // molla
@@ -710,48 +1163,68 @@ export function createGame(canvas, hooks) {
     for (let y = springY + 8, k = 0; y < 788; y += 5, k++) ctx.lineTo(k % 2 ? LANE_X + 8 : LANE_OUT - 8, y);
     ctx.stroke();
 
-    // palline (quella sulla rampa e' sopraelevata: piu' grande)
+    // palline (quella sulla rampa e' sopraelevata: piu' grande; nel warp e' invisibile)
     if (s.drained <= 0) {
       for (const b of s.balls) {
-        if (b.st === 'gone' || b.st === 'held') continue;
+        if (b.st === 'gone' || b.st === 'held' || b.st === 'warp') continue;
         b.trail.forEach((p, i) => {
-          ctx.globalAlpha = (i / b.trail.length) * 0.25; ctx.fillStyle = BLUE;
+          ctx.globalAlpha = (i / b.trail.length) * 0.25; ctx.fillStyle = s.storm ? VIOLET : BLUE;
           ctx.beginPath(); ctx.arc(p.x, p.y, R * 0.8, 0, TAU); ctx.fill();
         });
         ctx.globalAlpha = 1;
-        drawBall(ctx, b.x, b.y, b.st === 'ramp' ? 1.35 : 1);
+        drawBall(ctx, b.x, b.y, b.st === 'ramp' ? 1.35 : 1, s.storm ? VIOLET : '#8fa4c8');
       }
     }
 
     for (const f of s.fx) { ctx.globalAlpha = Math.min(1, f.life * 3); ctx.fillStyle = f.color; ctx.fillRect(f.x - 2, f.y - 2, 3, 3); }
     ctx.globalAlpha = 1;
-    for (const tx of s.texts) { ctx.globalAlpha = Math.min(1, tx.life * 2); label(ctx, tx.text, tx.x, tx.y, tx.color, 9, 'center'); }
+    for (const tx of s.texts) { ctx.globalAlpha = Math.min(1, tx.life * 2); label(ctx, tx.text, tx.x, tx.y, tx.color, tx.text.length > 12 ? 7 : 9, 'center'); }
     ctx.globalAlpha = 1;
 
     // intestazione
     label(ctx, String(s.score).padStart(8, '0'), 14, 14, '#fff', 11);
     label(ctx, `PALLINE ${s.ballsLeft}`, SW - 14, 14, ORANGE, 9, 'right');
-    if (s.save > 0 && s.balls.some((b) => b.st === 'play')) label(ctx, 'SCUDO DEFLETTORE', 215, 762, BLUE, 8, 'center');
+    if (s.hurry) label(ctx, `ANOMALIA ${Math.round(s.hurry.v)} > ORBITA`, 14, 30, blink ? VIOLET : '#fff', 7);
+    else label(ctx, `${RANKS[Math.min(RANKS.length - 1, s.level - 1)]} - LIV ${s.level}`, 14, 30, '#8aa0c0', 7);
+    if (s.storm) label(ctx, 'TEMPESTA', SW - 14, 30, VIOLET, 7, 'right');
+    else if (s.meteor > 0) label(ctx, `METEORE ${Math.ceil(s.meteor)}`, SW - 14, 30, ORANGE, 7, 'right');
+    else if (s.multiball) label(ctx, 'MULTIBALL', SW - 14, 30, GOLD, 7, 'right');
+    if (s.combo.n >= 2 && s.t - s.combo.t < 4) {
+      ctx.fillStyle = 'rgba(255,225,0,0.25)'; ctx.fillRect(14, 44, 80 * (1 - (s.t - s.combo.t) / 4), 3);
+      label(ctx, `COMBO x${s.combo.n}`, 14, 50, GOLD, 7);
+    }
+    if (s.save > 0 && s.balls.some((b) => b.st === 'play')) label(ctx, `SCUDO DEFLETTORE ${Math.ceil(s.save)}`, 215, 762, BLUE, 7, 'center');
     if (s.balls.some((b) => b.st === 'lane') && s.drained <= 0 && !s.over && blink) label(ctx, 'LANCIO', BALL_HOME.x, 620, BLUE, 7, 'center');
 
-    // messaggio grande
+    // messaggio grande: pannello a matrice di punti che entra zoomando
     if (s.banner) {
+      const age = 2.2 - s.banner.life;
       const a = Math.min(1, s.banner.life * 2);
-      ctx.globalAlpha = a * 0.75; ctx.fillStyle = '#03010c'; ctx.fillRect(40, 466, 350, 50);
+      const sc = Math.min(1, 0.55 + age * 5);
+      ctx.save(); ctx.translate(215, 494); ctx.scale(sc, sc); ctx.translate(-215, -494);
+      ctx.globalAlpha = a * 0.85; ctx.fillStyle = '#05020c'; ctx.fillRect(30, 466, 370, 54);
+      ctx.fillStyle = dotPattern(ctx); ctx.fillRect(30, 466, 370, 54);
+      ctx.strokeStyle = s.banner.color; ctx.lineWidth = 1.5; ctx.strokeRect(30, 466, 370, 54);
       ctx.globalAlpha = a;
       ctx.save(); glow(ctx, s.banner.color, 14);
-      label(ctx, s.banner.text, 215, 474, s.banner.color, s.banner.text.length > 16 ? 10 : 13, 'center');
+      label(ctx, s.banner.text, 215, 476, s.banner.color, s.banner.text.length > 18 ? 9 : s.banner.text.length > 14 ? 11 : 13, 'center');
       noGlow(ctx); ctx.restore();
-      if (s.banner.sub) label(ctx, s.banner.sub, 215, 498, "#ffffff", s.banner.sub.length > 30 ? 6 : 8, 'center');
+      if (s.banner.sub) label(ctx, s.banner.sub, 215, 500, '#ffffff', s.banner.sub.length > 28 ? 6 : 8, 'center');
+      ctx.restore();
       ctx.globalAlpha = 1;
     }
     ctx.restore();
+    // lampo a tutto schermo sugli eventi grandi
+    if (s.flash) {
+      ctx.globalAlpha = (s.flash.life / s.flash.max) * 0.35; ctx.fillStyle = s.flash.color; ctx.fillRect(0, 0, SW, SH);
+      ctx.globalAlpha = 1;
+    }
   }
 
   const loop = createLoop(update, render);
   hooks.onLives?.(s.ballsLeft);
   laneBall();
-  callout('ARMATA STELLARE', ORANGE, 'TIENI PREMUTO LANCIO');
+  callout('ARMATA STELLARE', ORANGE, 'TIENI PREMUTO LANCIO', 1);
   render();
   return {
     start: () => loop.start(),
