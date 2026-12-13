@@ -26,6 +26,8 @@ export function createWarAudio() {
   let beat = 0; // prossimo colpo del tamburo (secondi di contesto)
   let step = 0;
   let distant = 3; // prossimo colpo d'artiglieria lontano
+  let mus = null; // bus della colonna sonora (sotto agli effetti)
+  let chordTones = [62, 65, 69]; // accordo che sta suonando: i bunker "cantano" in tono
 
   function init() {
     if (c) return c;
@@ -68,6 +70,10 @@ export function createWarAudio() {
     const gpost = c.createGain(); gpost.gain.value = 0.55;
     gpre.connect(ws).connect(gpost).connect(comp);
     grit = gpre;
+    const mg = c.createGain(); mg.gain.value = 0.62;
+    const mhp = c.createBiquadFilter(); mhp.type = 'highpass'; mhp.frequency.value = 45;
+    mhp.connect(mg).connect(comp);
+    mus = mhp;
     noiseBuf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
     const nd = noiseBuf.getChannelData(0);
     for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
@@ -94,13 +100,13 @@ export function createWarAudio() {
   }
 
   // uscita di una voce: panning + parte asciutta + mandate
-  function bus(node, { pan = 0, wet = 0.2, ech = 0, drive = 0, t, end }) {
+  function bus(node, { pan = 0, wet = 0.2, ech = 0, drive = 0, music = false, t, end }) {
     let n = node;
     if (pan && c.createStereoPanner) {
       const p = c.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan));
       n.connect(p); n = p;
     }
-    if (drive) { const dg = c.createGain(); dg.gain.value = drive; n.connect(dg).connect(grit); } else n.connect(out);
+    if (drive) { const dg = c.createGain(); dg.gain.value = drive; n.connect(dg).connect(grit); } else n.connect(music ? mus : out);
     if (wet > 0) { const sg = c.createGain(); sg.gain.value = wet; n.connect(sg).connect(verb); }
     if (ech > 0) { const eg = c.createGain(); eg.gain.value = ech; n.connect(eg).connect(echo); }
     voices += 1;
@@ -110,7 +116,7 @@ export function createWarAudio() {
 
   // oscillatore con inviluppo: f0 -> f1 (esponenziale), attacco, decadimento
   function tone({ type = 'sine', f0, f1 = f0, at = 0, dur = 0.2, a = 0.004, vol = 0.2, pan = 0, wet = 0.2, ech = 0, drive = 0,
-    detune = 0, glide = dur, lp = 0, lpEnd = lp, q = 1, vib = 0, vibRate = 6, am = 0, amRate = 30 }) {
+    detune = 0, glide = dur, lp = 0, lpEnd = lp, q = 1, vib = 0, vibRate = 6, am = 0, amRate = 30, music = false }) {
     const t = c.currentTime + at; const end = t + dur;
     const o = c.createOscillator(); o.type = type; o.detune.value = detune;
     o.frequency.setValueAtTime(f0, t);
@@ -141,12 +147,12 @@ export function createWarAudio() {
     }
     n.connect(g);
     o.start(t); o.stop(end + 0.03);
-    return bus(g, { pan, wet, ech, drive, t, end });
+    return bus(g, { pan, wet, ech, drive, music, t, end });
   }
 
   // rumore filtrato: colpi, esplosioni, fruscii
   function noise({ at = 0, dur = 0.2, a = 0.002, vol = 0.2, type = 'bandpass', f0 = 1200, f1 = f0, q = 1, pan = 0, pan1 = null,
-    wet = 0.15, ech = 0, drive = 0 }) {
+    wet = 0.15, ech = 0, drive = 0, music = false }) {
     const t = c.currentTime + at; const end = t + dur;
     const src = c.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
     const f = c.createBiquadFilter(); f.type = type; f.Q.value = q;
@@ -164,7 +170,7 @@ export function createWarAudio() {
       g.connect(p); n = p;
     }
     src.start(t, Math.random() * 1.5); src.stop(end + 0.03);
-    return bus(n, { wet, ech, drive, t, end });
+    return bus(n, { wet, ech, drive, music, t, end });
   }
 
   // ------------------------------ strumenti ---------------------------------
@@ -251,6 +257,95 @@ export function createWarAudio() {
     notes.forEach((n, i) => tone({ type, f0: NOTE(n), at: at + i * step, dur, vol, wet, pan, lp, lpEnd: lp * 0.5 }));
   }
 
+  // campanella (parziali non armoniche): premi, bottino, scintille
+  function bell(n, { at = 0, dur = 1.1, vol = 0.1, wet = 0.5, pan = 0 } = {}) {
+    const f = NOTE(n);
+    [[1, 1], [2.76, 0.45], [5.4, 0.25], [8.93, 0.12]].forEach(([r, v], i) =>
+      tone({ type: 'sine', f0: f * r, at, dur: dur / (1 + i * 0.6), a: 0.002, vol: vol * v, wet, pan }));
+  }
+  // vortice: rumore che gira da un orecchio all'altro alzandosi
+  function swirl({ at = 0, dur = 1.5, vol = 0.14, f0 = 200, f1 = 4000, turns = 4 }) {
+    const step = dur / (turns * 2);
+    for (let k = 0; k < turns * 2; k++) {
+      noise({ at: at + k * step, dur: step * 1.6, a: step * 0.5, vol, type: 'bandpass', q: 4,
+        f0: f0 * (f1 / f0) ** (k / (turns * 2)), f1: f0 * (f1 / f0) ** ((k + 1) / (turns * 2)), pan: k % 2 ? 0.8 : -0.8, pan1: k % 2 ? -0.8 : 0.8, wet: 0.4 });
+    }
+  }
+
+  // ------------------------------ colonna sonora ------------------------------
+  // Sequencer dal vivo: batteria, basso, accordi, melodia e arpeggio. Ogni modo ha il suo brano:
+  // valle (marcia rock in re minore), fortezza (sol minore, tromba), multiball/bombardamento (piu' veloce),
+  // maelstrom (mi minore, arpeggi vorticosi), cielo (re maggiore, eroico).
+  const mel = (str) => str.split('|').map((bar) => bar.trim().split(/\s+/).map((tk) => (tk === '.' ? null : Number(tk))));
+  const MEL_A = mel('0 . . 0 3 . 5 . 7 . . 5 3 . 2 . | 5 . . 5 3 . 2 . -2 . . . 0 . 2 . | 3 . . 3 5 . 7 . 10 . . 7 5 . 3 . | 7 . . 7 11 . 9 . 7 . . . . . . .');
+  const MEL_B = mel('12 . 10 . 12 . 15 . 14 . 12 . 10 . 7 . | 10 . . . 7 . 5 . 2 . . . 5 . 7 . | 7 . 10 . 12 . 15 . 17 . 15 . 12 . 10 . | 7 . 9 . 11 . 12 . 14 . . . . . . .');
+  const MEL_SKY = mel('0 . 4 . 7 . . . 12 . 11 . 7 . . . | 5 . . 7 9 . 7 . 5 . 4 . 2 . . . | 4 . . 4 7 . 9 . 11 . . 9 7 . 4 . | 7 . . . 9 . 11 . 12 . . . . . . .');
+  const MEL_SKY2 = mel('12 . . 11 12 . 14 . 16 . . . 14 . 12 . | 11 . . 9 7 . . . 9 . 11 . 12 . . . | 9 . . 7 9 . 11 . 13 . . . 16 . . . | 14 . . . 12 . . . . . . . . . . .');
+  const MEL_MAEL = mel('0 3 7 12 7 3 0 3 7 12 15 12 7 3 0 3 | -2 2 5 10 5 2 -2 2 5 10 14 10 5 2 -2 2 | -4 0 3 8 3 0 -4 0 3 8 12 8 3 0 -4 0 | -5 -1 2 7 2 -1 -5 -1 2 7 11 7 2 -1 -5 -1');
+  const MINOR = [[0, 'm'], [-4, 'M'], [-2, 'M'], [-5, 'M']];
+  const SONGS = {
+    normal: { bpm: 112, key: 62, chords: MINOR, mels: [MEL_A, null, MEL_B, MEL_A], energy: 1, lead: 'saw' },
+    fortress: { bpm: 100, key: 67, chords: MINOR, mels: [MEL_A, MEL_B, null, MEL_A], energy: 1, lead: 'bugle' },
+    multiball: { bpm: 134, key: 62, chords: MINOR, mels: [MEL_A, MEL_B], energy: 2, lead: 'saw' },
+    bombard: { bpm: 140, key: 62, chords: [[0, 'm'], [1, 'M'], [0, 'm'], [-2, 'M']], mels: [MEL_B, MEL_A], energy: 3, lead: 'saw' },
+    maelstrom: { bpm: 146, key: 64, chords: [[0, 'm'], [-2, 'M'], [-4, 'M'], [-5, 'M']], mels: [MEL_MAEL], energy: 3, lead: 'arp' },
+    sky: { bpm: 126, key: 62, chords: [[0, 'M'], [5, 'M'], [7, 'M'], [7, 'M']], mels: [MEL_SKY, MEL_SKY2], energy: 2, lead: 'saw' },
+  };
+  let song = SONGS.normal;
+  function chordNotes(bar) {
+    const [off, q] = song.chords[bar % 4];
+    const r = song.key + off;
+    return [r, r + (q === 'm' ? 3 : 4), r + 7];
+  }
+  function playStep(at, st) {
+    const sx = 60 / song.bpm / 4;
+    const k = st % 16; const bar = Math.floor(st / 16); const e = song.energy;
+    const ch = chordNotes(bar);
+    if (k === 0) chordTones = ch;
+    // batteria
+    if (k === 0 || k === 8 || (e >= 2 && k === 10) || (e >= 3 && (k === 6 || k === 14))) kick({ at, vol: 0.17 + e * 0.02 });
+    if (k === 4 || k === 12) snare({ at, vol: 0.06 + e * 0.012 });
+    if (e >= 1 && (k === 7 || k === 15) && Math.random() < 0.35) snare({ at, vol: 0.025 });
+    if (e >= 1 ? true : k % 2 === 0) noise({ at, dur: k % 4 === 2 ? 0.07 : 0.03, vol: (k % 4 === 2 ? 0.03 : 0.018) * (e >= 2 ? 1.2 : 1), type: 'highpass', f0: 7000, wet: 0.05, music: true });
+    if (bar % 4 === 3 && k >= 12) snare({ at, vol: 0.03 + (k - 12) * 0.012 });
+    if (bar % 8 === 0 && k === 0) noise({ at, dur: 1.4, vol: 0.05, type: 'highpass', f0: 5000, f1: 9000, wet: 0.5, music: true }); // piatto
+    // basso: ottavi con l'ottava sui controtempi
+    if (k % 2 === 0) {
+      const bn = ch[0] - 24 + (k % 4 === 2 && e >= 1 ? 12 : 0) + (k === 14 ? 7 : 0);
+      tone({ type: 'sawtooth', f0: NOTE(bn), dur: sx * 1.8, a: 0.004, vol: 0.075, lp: 280, lpEnd: 900 + e * 300, q: 5, wet: 0.05, music: true });
+      tone({ type: 'sine', f0: NOTE(bn), dur: sx * 1.8, a: 0.004, vol: 0.09, wet: 0, music: true });
+    }
+    // accordo tenuto all'inizio della battuta (ottoni scuri)
+    if (k === 0) {
+      for (const n of [ch[0] - 12, ch[1] - 12, ch[2] - 12, ch[0]]) {
+        for (const d of [-7, 7]) tone({ type: 'sawtooth', f0: NOTE(n), dur: sx * 16, a: 0.12, vol: 0.012 + e * 0.002, detune: d, lp: song === SONGS.maelstrom ? 500 : 700, lpEnd: song === SONGS.maelstrom ? 3000 : 1600, q: 2, wet: 0.45, music: true });
+      }
+    }
+    // arpeggio quando l'azione sale
+    if (e >= 2 && song.lead !== 'arp') {
+      const arpN = [ch[0] + 12, ch[1] + 12, ch[2] + 12, ch[1] + 24][k % 4];
+      tone({ type: 'triangle', f0: NOTE(arpN), dur: sx * 0.9, a: 0.003, vol: 0.022, wet: 0.3, ech: 0.1, music: true });
+    }
+    // melodia
+    const phrase = Math.floor(bar / 4) % song.mels.length;
+    const m = song.mels[phrase];
+    const note = m && m[bar % 4][k];
+    if (note !== null && note !== undefined) {
+      let len = 1; while (len < 4 && m[bar % 4][k + len] === null) len += 1;
+      const f = NOTE(song.key + note + (song.lead === 'arp' ? 12 : 0));
+      const d = sx * (song.lead === 'arp' ? 0.8 : len * 0.92);
+      if (song.lead === 'bugle') {
+        tone({ type: 'sawtooth', f0: f * 0.985, f1: f, glide: 0.04, dur: d, a: 0.02, vol: 0.045, wet: 0.45, ech: 0.15, lp: 900, lpEnd: 2600, q: 1.2, vib: 4, vibRate: 5.5, music: true });
+        tone({ type: 'triangle', f0: f * 2, dur: d, a: 0.03, vol: 0.016, wet: 0.45, music: true });
+      } else if (song.lead === 'arp') {
+        tone({ type: 'square', f0: f, dur: d, a: 0.003, vol: 0.026, lp: 3200, lpEnd: 1200, wet: 0.35, ech: 0.25, pan: Math.sin(st * 0.7) * 0.6, music: true });
+      } else {
+        tone({ type: 'square', f0: f, dur: d, a: 0.01, vol: 0.026, lp: 2800, lpEnd: 1600, wet: 0.35, ech: 0.2, vib: 5, vibRate: 5.5, pan: -0.2, music: true });
+        tone({ type: 'sawtooth', f0: f, dur: d, a: 0.01, vol: 0.02, detune: 9, lp: 2200, wet: 0.35, ech: 0.2, vib: 5, vibRate: 5.5, pan: 0.2, music: true });
+      }
+    }
+  }
+
   const xPan = (x) => Math.max(-0.85, Math.min(0.85, (x / 450) * 1.6 - 0.8));
 
   // ------------------------------ sottofondo --------------------------------
@@ -304,39 +399,35 @@ export function createWarAudio() {
     // modo: normal | multiball | bombard | sky
     setMode(m) {
       if (m === mode) return;
+      const prev = mode;
       mode = m;
-      if (!c) { if (m === 'normal') return; if (!ready()) return; }
+      if (!c) return;
+      song = SONGS[m] || SONGS.normal;
+      // si riparte dall'inizio della battuta; la valle e la fortezza si passano il testimone senza stacco
+      if (!((prev === 'normal' && m === 'fortress') || (prev === 'fortress' && m === 'normal'))) { beat = c.currentTime + 0.25; step = 0; }
       stopBed();
-      beat = c.currentTime + 0.4; step = 0;
-      if (m === 'normal' || muted) return;
-      startBed(m);
+      if (m === 'sky' && !muted) startBed('sky');
     },
     // chiamato a ogni fotogramma: tamburo militare e artiglieria lontana
     tick(dt) {
       if (!c || muted || c.state !== 'running') return;
       const now = c.currentTime;
-      if (mode === 'normal') {
+      if (mode === 'normal' || mode === 'fortress') {
         distant -= dt;
         if (distant <= 0) {
-          distant = 4 + Math.random() * 7;
-          explosion({ size: 0.6, pan: (Math.random() - 0.5) * 1.4, vol: 0.06 + Math.random() * 0.05, far: true });
+          distant = 6 + Math.random() * 9;
+          explosion({ size: 0.6, pan: (Math.random() - 0.5) * 1.4, vol: 0.05 + Math.random() * 0.04, far: true });
         }
-        return;
       }
-      if (mode === 'sky') return;
-      // marcia: cassa sui tempi, rullante con le terzine del tamburo militare
-      const bpm = mode === 'bombard' ? 138 : 120;
-      const sx = 60 / bpm / 4;
+      const sx = 60 / song.bpm / 4;
+      if (beat < now - 0.3) beat = now + 0.05; // dopo una pausa non si recupera tutto in un colpo
       while (beat < now + 0.12) {
         const at = Math.max(0, beat - now);
-        const k = step % 16;
-        if (k % 4 === 0) kick({ at, vol: mode === 'bombard' ? 0.26 : 0.2 });
-        if ([2, 3, 6, 10, 11, 14].includes(k)) snare({ at, vol: k === 14 ? 0.07 : 0.045 });
-        if (k === 4 || k === 12) snare({ at, vol: 0.09 });
-        if (mode === 'bombard' && step % 64 === 0) siren({ at, vol: 0.035, dur: 4 });
-        if (mode === 'bombard' && k === 8 && Math.random() < 0.5) {
+        playStep(at, step);
+        if (mode === 'bombard' && step % 64 === 0) siren({ at, vol: 0.03, dur: 4 });
+        if (mode === 'bombard' && step % 16 === 8 && Math.random() < 0.5) {
           const p = (Math.random() - 0.5) * 1.4;
-          whistle({ at, pan: p, vol: 0.035 }); explosion({ at: at + 0.9, size: 0.7, pan: p, vol: 0.12 });
+          whistle({ at, pan: p, vol: 0.03 }); explosion({ at: at + 0.9, size: 0.7, pan: p, vol: 0.1 });
         }
         beat += sx; step += 1;
       }
@@ -390,7 +481,9 @@ export function createWarAudio() {
       if (!ready() || !gate(`bunk${i}`, 0.05) || !gate('bunkAny', 0.025)) return;
       const pan = xPan(x);
       shot({ pan, vol: 0.17, pitch: [1, 0.85, 1.15][i] ?? 1, ech: 0.18, body: 0.6 });
-      tone({ type: 'sine', f0: NOTE([81, 84, 88][i] ?? 84) * 1.8, f1: NOTE([81, 84, 88][i] ?? 84), dur: 0.16, glide: 0.04, vol: 0.06, pan, wet: 0.3 });
+      const n = chordTones[i % 3] + 24;
+      tone({ type: 'sine', f0: NOTE(n) * 1.8, f1: NOTE(n), dur: 0.22, glide: 0.04, vol: 0.075, pan, wet: 0.35 });
+      tone({ type: 'triangle', f0: NOTE(n + 12), dur: 0.12, vol: 0.03, pan, wet: 0.3 });
       if (hot) explosion({ at: 0.02, size: 0.3, pan, vol: 0.14, debris: false });
     },
     // sacchi di sabbia (slingshot): tonfo sordo
@@ -711,6 +804,84 @@ export function createWarAudio() {
       if (!ready()) return;
       tone({ type: 'sawtooth', f0: 120, f1: 45, dur: 1.4, a: 0.05, vol: 0.08, wet: 0.3, lp: 1500, lpEnd: 300, am: 0.5, amRate: 24 });
       if (win) brass([60, 64, 67, 72], { at: 0.6, dur: 1, vol: 0.05, bright: 4000 });
+    },
+    // ---------------------------------------------------------- circuiti e maelstrom
+    // circuito sopraelevato: la pallina corre sui binari, giro della morte, scampanellata del suo colore
+    circuit(i) {
+      if (!ready()) return;
+      const root = [74, 79, 77][i] ?? 74;
+      noise({ dur: 1.6, a: 0.1, vol: 0.09, type: 'bandpass', f0: 600, f1: 2600, q: 3, pan: -0.6, pan1: 0.6, wet: 0.3 });
+      tone({ type: 'sawtooth', f0: 90, f1: 260, dur: 0.9, a: 0.05, vol: 0.05, lp: 500, lpEnd: 2400, q: 4, am: 0.3, amRate: 36, wet: 0.3 });
+      arp([root, root + 4, root + 7, root + 12, root + 16, root + 19], { at: 0.15, step: 0.07, type: 'square', vol: 0.045, lp: 5000 });
+      bell(root + 24, { at: 0.6, vol: 0.08 });
+    },
+    railOut() {
+      if (!ready() || !gate('rail', 0.2)) return;
+      clang({ vol: 0.06, f: 520, dur: 0.25 });
+      noise({ dur: 0.08, vol: 0.12, type: 'bandpass', f0: 1800, f1: 600, wet: 0.1 });
+    },
+    ammo(i) {
+      if (!ready() || !gate('ammo', 0.04)) return;
+      noise({ dur: 0.06, vol: 0.25, type: 'bandpass', f0: 900 + i * 200, q: 2, wet: 0.1 });
+      tone({ type: 'sine', f0: 260 - i * 30, f1: 120, dur: 0.12, vol: 0.2, wet: 0.05 });
+      tone({ type: 'square', f0: NOTE(79 + i * 4), dur: 0.1, vol: 0.04, wet: 0.3, lp: 4000 });
+    },
+    ammoDone() {
+      if (!ready()) return;
+      for (let i = 0; i < 6; i++) shot({ at: i * 0.07, pan: (Math.random() - 0.5) * 0.8, vol: 0.06, pitch: 1.6, ech: 0, body: 0.3 });
+      arp([72, 76, 79, 84, 88], { at: 0.45, step: 0.06, type: 'square', vol: 0.05 });
+      bell(96, { at: 0.75, vol: 0.09 });
+    },
+    lootLit() {
+      if (!ready()) return;
+      bell(96, { vol: 0.05 }); bell(103, { at: 0.08, vol: 0.04 });
+    },
+    // bottino: cascata di monete d'oro + ottoni
+    loot() {
+      if (!ready()) return;
+      for (let i = 0; i < 10; i++) bell(88 + ((i * 5) % 17), { at: i * 0.045, vol: 0.05, dur: 0.6, pan: (Math.random() - 0.5) * 1.2 });
+      brass([60, 64, 67], { at: 0.1, dur: 0.12, vol: 0.06 });
+      brass([65, 69, 72, 77], { at: 0.25, dur: 0.8, vol: 0.06, bright: 5500 });
+    },
+    scint(n) {
+      if (!ready()) return;
+      [0, 0.07, 0.14].slice(0, n + 1).forEach((at, k) => bell(91 + n * 3 + k * 5, { at, vol: 0.08 }));
+      swirl({ dur: 0.5, vol: 0.05, f0: 800, f1: 5000, turns: 1 });
+    },
+    maelReady() {
+      if (!ready()) return;
+      swirl({ dur: 1.6, vol: 0.1, f0: 200, f1: 3500, turns: 3 });
+      [88, 91, 95, 100].forEach((n, k) => bell(n, { at: 0.3 + k * 0.12, vol: 0.08 }));
+      tone({ type: 'sine', f0: NOTE(40), f1: NOTE(52), dur: 1.4, a: 0.2, vol: 0.16, wet: 0.4, vib: 3, vibRate: 5 });
+    },
+    // MAELSTROM: risucchio che gira nello stereo, botta nel sub e accordo gigante
+    maelstrom() {
+      if (!ready()) return;
+      swirl({ dur: 2.2, vol: 0.18, f0: 120, f1: 6000, turns: 6 });
+      tone({ type: 'sawtooth', f0: 40, f1: 400, dur: 2, a: 0.3, glide: 1.8, vol: 0.07, lp: 300, lpEnd: 5000, q: 6, wet: 0.4 });
+      explosion({ at: 1.9, size: 2.4, vol: 0.5 });
+      brass([52, 59, 64, 67, 71], { at: 2.0, dur: 1.8, vol: 0.06, bright: 6500 });
+      arp([76, 79, 83, 88, 91, 95, 100], { at: 2.0, step: 0.05, type: 'triangle', vol: 0.06, wet: 0.5 });
+      bell(100, { at: 2.0, vol: 0.12, dur: 2 });
+    },
+    maelJackpot(m) {
+      if (!ready() || !gate('mjp', 0.2)) return;
+      const k = 64 + m * 2;
+      explosion({ size: 0.6, vol: 0.18, debris: false });
+      arp([k, k + 3, k + 7, k + 12, k + 15], { step: 0.04, type: 'square', vol: 0.05, lp: 6000 });
+      bell(k + 24, { at: 0.2, vol: 0.09 });
+      swirl({ dur: 0.4, vol: 0.06, f0: 1500, f1: 7000, turns: 1 });
+    },
+    maelEnd() {
+      if (!ready()) return;
+      swirl({ dur: 1.4, vol: 0.12, f0: 5000, f1: 150, turns: 3 });
+      explosion({ at: 1.0, size: 1.6, vol: 0.35 });
+      brass([52, 59, 64, 68], { at: 1.1, dur: 1.2, vol: 0.05, bright: 4000 });
+    },
+    vortexBall() {
+      if (!ready() || !gate('vball', 0.1)) return;
+      tone({ type: 'sine', f0: 300, f1: 1800, dur: 0.25, vol: 0.08, wet: 0.4, vib: 40, vibRate: 20 });
+      noise({ dur: 0.15, vol: 0.1, type: 'bandpass', f0: 3000, q: 2, wet: 0.2 });
     },
     // ---------------------------------------------------------- servizio
     stopAll() {

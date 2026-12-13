@@ -14,7 +14,7 @@
 // aprono l'OFFENSIVA FINALE (super jackpot nel QG) e si sale di grado. Il carro distrutto accende i
 // RINFORZI: CONTRATTACCO, multiball a 3 con jackpot sulla rampa e sul carro.
 import { createLoop, Input, glow, noGlow, bindPointers, buzz } from './engine.js';
-import { createWarAudio } from './fronte-audio.js?v=1';
+import { createWarAudio } from './fronte-audio.js?v=2';
 import { createSkyBattle, drawSkyScene, drawPlayerPlane } from './fronte-cielo.js?v=1';
 
 export const SIZE = Object.freeze({ w: 450, h: 800 });
@@ -42,6 +42,12 @@ const OLIVE = '#9bbf3a';
 const GOLD = '#ffd23a';
 const KHAKI = '#d8c38a';
 const STEEL = '#8fb8d0';
+const CYAN = '#3de8ff';
+const MAGENTA = '#ff3df0';
+const LIME = '#a6ff3d';
+const VIOLET = '#b06bff';
+const BLUE = '#3d8bff';
+const RAINBOW = [RED, FIRE, GOLD, LIME, CYAN, BLUE, VIOLET, MAGENTA];
 const RANKS = ['RECLUTA', 'CAPORALE', 'SERGENTE', 'TENENTE', 'CAPITANO', 'MAGGIORE', 'COLONNELLO', 'GENERALE'];
 
 // ------------------------------ geometria ------------------------------------
@@ -88,6 +94,8 @@ const LOW = { segs: [] };
   seg(L, 278, 382, 278, 412); seg(L, 350, 382, 350, 412);
   // imbocco della galleria / pista
   seg(L, 202, 382, 202, 412); seg(L, 240, 382, 240, 412);
+  // imbocco del circuito del PONTE (a sinistra)
+  seg(L, 94, 382, 94, 412); seg(L, 154, 382, 154, 412);
 })();
 const PLATOON = [0, 1, 2, 3].map((i) => ({ x: 61, y1: 292 + i * 32, y2: 314 + i * 32 }));
 const BUNKERS = [{ x: 158, y: 262, r: 25 }, { x: 290, y: 262, r: 25 }, { x: 222, y: 340, r: 25 }];
@@ -104,6 +112,19 @@ const TANK_X1 = 282;
 // rampa di ritorno (multiball): sopra la valle, giu' fino alla paletta sinistra
 const RAMP_BACK = [[314, 392], [338, 250], [318, 150], [226, 92], [132, 150], [100, 260], [92, 420], [96, 560], [106, 650]];
 const RAMP_BACK_TIME = 1.0;
+// giro completo attorno a un centro (il "giro della morte" dei circuiti sopraelevati)
+function loopPts(cx, cy, r, a0, turns, dir = 1) {
+  const n = Math.round(20 * turns);
+  return Array.from({ length: n + 1 }, (_, i) => {
+    const a = a0 + dir * (i / n) * turns * TAU;
+    return [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
+  });
+}
+// circuito del PONTE: su a sinistra, giro della morte sopra le batterie, giu' a destra fino alla paletta destra
+const PONTE_MOUTH = { x1: 98, x2: 150, y2: 404 };
+const PONTE_PATH = [[124, 392], [116, 300], [104, 210], [134, 128], [194, 82], ...loopPts(226, 64, 32, Math.PI * 0.85, 1.15, 1), [300, 70], [360, 108], [392, 180], [388, 300], [388, 450], [372, 540], [338, 628]];
+const PONTE_TIME = 2.1;
+const PONTE_OUT = { vx: -110, vy: 220 };
 
 // PIANO 2: la fortezza (coordinate del suo schermo; nel "mondo" sta SH pixel piu' in alto)
 const UP_ARC = { cx: 215, cy: 210, r: 195 };
@@ -123,6 +144,9 @@ const DOOR = { x1: 165, x2: 265, y: 128 };
   seg(L, DOOR.x2, DOOR.y, DOOR.x2, 22);
   // bastioni sotto le torri
   seg(L, 20, 440, 44, 470); seg(L, 410, 440, 386, 470);
+  // imbocchi del CAMMINO DI RONDA (sinistra) e della TORRE (destra)
+  seg(L, 66, 382, 66, 412); seg(L, 124, 382, 124, 412);
+  seg(L, 296, 382, 296, 412); seg(L, 354, 382, 354, 412);
 })();
 const CANNONS = [{ x: 122, y: 262, r: 24 }, { x: 308, y: 262, r: 24 }, { x: 215, y: 350, r: 24 }];
 const SENTRIES = [
@@ -132,12 +156,26 @@ const SENTRIES = [
 const FLAG = { x: 215, y: 68, r: 15 };
 const POWDER = { x: 352, y: 152, r: 15 };
 const UP_ENTRY = { x: 300, y: 108, vx: -230, vy: 60 };
-const FORT_TIME = 45; // secondi di assedio: poi arrivano i rinforzi nemici e si ripiega nella valle
+const FORT_TIME = 55; // secondi di assedio: poi arrivano i rinforzi nemici e si ripiega nella valle
+// casse di munizioni: tre bersagli che cadono, al centro sotto il cannone basso
+const AMMO = [0, 1, 2].map((i) => ({ x1: 170 + i * 32, x2: 196 + i * 32, y: 446 }));
+// rampe della fortezza (coordinate del suo schermo)
+const RONDA_MOUTH = { x1: 70, x2: 120, y2: 404 };
+const RONDA_PATH = [[95, 392], [84, 300], [58, 190], [86, 92], [150, 38], [215, 18], [282, 36], [340, 70], ...loopPts(378, 108, 22, Math.PI, 1, 1), [398, 210], [398, 420], [380, 540], [338, 628]];
+const RONDA_TIME = 2.0;
+const TORRE_MOUTH = { x1: 300, x2: 350, y2: 404 };
+const TORRE_PATH = [[325, 392], [338, 300], [352, 236], ...loopPts(352, 196, 30, Math.PI / 2, 1.5, -1), [300, 120], [215, 160], [120, 120], [60, 190], [46, 260], [48, 430], [70, 540], [98, 628]];
+const TORRE_TIME = 2.2;
+const SPIN2 = { x: 325, y: 372 };
+const LOOT_SHOTS = ['ronda', 'torre', 'door', 'powder', 'ammo'];
+// MAELSTROM: il vortice di fuoco al centro della valle
+const VORTEX = { x: 222, y: 286, r: 150, core: 22 };
 
 // percorsi nel "mondo": la valle va da y 0 a 800, la fortezza da -800 a 0
 // la strada sale sopra la corsia di lancio, entra nella fortezza dal bordo destro (fuori dal muro) e scavalca le mura in alto
-const RAMP_UP = [[314, 392], [336, 260], [334, 150], [372, 50], [428, -40], [432, -480], [424, -620], [372, -690], [UP_ENTRY.x, UP_ENTRY.y - SH]];
-const RAMP_UP_TIME = 1.5;
+const RAMP_UP = [[314, 392], [336, 260], [342, 176], ...loopPts(376, 134, 26, Math.PI * 0.75, 1, 1), [372, 50], [428, -40], [432, -480], [424, -620], [372, -690], [UP_ENTRY.x, UP_ENTRY.y - SH]];
+const RAMP_UP_TIME = 1.9;
+const RAMP_UP_LOW = RAMP_UP.filter(([, y]) => y >= -40); // tratto che si vede nella valle
 const PIPE = [[215, -10], [140, 20], [39, 110], [39, 480]];
 const PIPE_TIME = 0.9;
 
@@ -176,6 +214,9 @@ function pathTool(path) {
 const rampBackPoint = pathTool(RAMP_BACK);
 const rampUpPoint = pathTool(RAMP_UP);
 const pipePoint = pathTool(PIPE);
+const pontePoint = pathTool(PONTE_PATH);
+const rondaPoint = pathTool(RONDA_PATH);
+const torrePoint = pathTool(TORRE_PATH);
 const orbitPoint = pathTool(ORBIT_PATH);
 
 function closest(px, py, x1, y1, x2, y2) {
@@ -225,6 +266,46 @@ function offsetPath(g, path, off) {
   });
 }
 
+// rampa sopraelevata: fascia traslucida, traversine e due fili al neon del suo colore
+function drawRail(g, path, color, rgb, w = 15) {
+  g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
+  g.strokeStyle = `rgba(${rgb},0.13)`; g.lineWidth = w * 2;
+  g.beginPath(); path.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke();
+  // traversine
+  g.strokeStyle = `rgba(${rgb},0.35)`; g.lineWidth = 1.5;
+  for (let i = 1; i < path.length; i++) {
+    const [x0, y0] = path[i - 1]; const [x1, y1] = path[i];
+    const l = Math.hypot(x1 - x0, y1 - y0); const nx = -(y1 - y0) / (l || 1); const ny = (x1 - x0) / (l || 1);
+    for (let d = 0; d < l; d += 12) {
+      const x = x0 + ((x1 - x0) * d) / l; const y = y0 + ((y1 - y0) * d) / l;
+      g.beginPath(); g.moveTo(x - nx * w, y - ny * w); g.lineTo(x + nx * w, y + ny * w); g.stroke();
+    }
+  }
+  g.shadowColor = color; g.shadowBlur = 10; g.strokeStyle = color; g.lineWidth = 2;
+  for (const off of [-w, w]) { offsetPath(g, path, off); g.stroke(); }
+  g.shadowBlur = 0; g.strokeStyle = 'rgba(255,255,255,0.75)'; g.lineWidth = 0.8;
+  for (const off of [-w, w]) { offsetPath(g, path, off); g.stroke(); }
+  g.restore();
+}
+// le rampe stanno sopra a bunker, carro e cannoni: si disegnano dopo, su un livello a parte
+let railCache = {};
+function railsImage(which) {
+  if (railCache[which]) return railCache[which];
+  const c = document.createElement('canvas');
+  c.width = SW; c.height = SH;
+  const g = c.getContext('2d');
+  if (which === 'low') {
+    drawRail(g, PONTE_PATH, CYAN, '61,232,255', 13);
+    drawRail(g, RAMP_UP_LOW, LIME, '166,255,61');
+  } else {
+    drawRail(g, RAMP_UP.slice(RAMP_UP_LOW.length - 1).map(([x, y]) => [x, y + SH]), LIME, '166,255,61');
+    drawRail(g, RONDA_PATH, MAGENTA, '255,61,240', 13);
+    drawRail(g, TORRE_PATH, VIOLET, '176,107,255', 13);
+  }
+  railCache[which] = c;
+  return c;
+}
+
 let valleyCache = null;
 function valleyImage() {
   if (valleyCache) return valleyCache;
@@ -241,9 +322,15 @@ function valleyImage() {
     n.addColorStop(0, `rgba(${rgb},${a})`); n.addColorStop(1, `rgba(${rgb},0)`);
     g.fillStyle = n; g.fillRect(0, 0, SW, SH);
   };
-  glowAt(226, 40, 260, '255,90,20', 0.22);
-  glowAt(80, 520, 220, '120,140,40', 0.1);
-  glowAt(360, 640, 200, '255,120,30', 0.08);
+  glowAt(226, 40, 260, '255,90,20', 0.24);
+  glowAt(80, 520, 220, '61,232,255', 0.1);
+  glowAt(360, 640, 200, '255,61,240', 0.1);
+  glowAt(222, 286, 170, '176,107,255', 0.12);
+  glowAt(120, 260, 140, '166,255,61', 0.06);
+  // griglia tattica al neon
+  g.strokeStyle = 'rgba(61,232,255,0.05)'; g.lineWidth = 1;
+  for (let x = 0; x < SW; x += 30) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, SH); g.stroke(); }
+  for (let y = 0; y < SH; y += 30) { g.beginPath(); g.moveTo(0, y); g.lineTo(SW, y); g.stroke(); }
   // chiazze di terreno
   for (let i = 0; i < 90; i++) {
     g.fillStyle = `rgba(${60 + r() * 40},${55 + r() * 35},${25 + r() * 20},${0.12 + r() * 0.12})`;
@@ -276,13 +363,6 @@ function valleyImage() {
     g.stroke();
     for (let x = x0; x <= x1; x += 14) { g.beginPath(); g.moveTo(x - 2, y0 - 3); g.lineTo(x + 2, y0 + 3); g.moveTo(x + 2, y0 - 3); g.lineTo(x - 2, y0 + 3); g.stroke(); }
   }
-  // strada del passo (rampa sopraelevata che sale fuori dallo schermo)
-  g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
-  g.strokeStyle = 'rgba(155,191,58,0.16)'; g.lineWidth = 30;
-  g.beginPath(); RAMP_UP.slice(0, 5).forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke();
-  g.shadowColor = OLIVE; g.shadowBlur = 10; g.strokeStyle = 'rgba(155,191,58,0.7)'; g.lineWidth = 2;
-  for (const off of [-15, 15]) { offsetPath(g, RAMP_UP.slice(0, 5), off); g.stroke(); }
-  g.restore();
   // tubo di ritorno dalla fortezza (lungo il muro sinistro)
   g.save(); g.strokeStyle = 'rgba(143,184,208,0.18)'; g.lineWidth = 22; g.lineCap = 'round';
   g.beginPath(); PIPE.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, Math.max(0, y)))); g.stroke();
@@ -304,7 +384,8 @@ function valleyImage() {
   g.globalAlpha = 0.65; g.textAlign = 'center'; g.textBaseline = 'top';
   g.font = '6px "Press Start 2P", monospace';
   g.fillStyle = AMBER; g.fillText('TRINCEA', 380, 416);
-  g.fillStyle = OLIVE; g.fillText('PASSO', 314, 416);
+  g.fillStyle = LIME; g.fillText('PASSO', 314, 416);
+  g.fillStyle = CYAN; g.fillText('PONTE', 124, 416);
   g.fillStyle = STEEL; g.fillText('PISTA', 221, 416);
   g.fillStyle = RED; g.fillText('QG', QG.x, QG.y + 22);
   g.fillStyle = STEEL; g.save(); g.translate(30, 540); g.rotate(-Math.PI / 2); g.fillText('TUBO', 0, 0); g.restore();
@@ -336,8 +417,16 @@ function fortressImage() {
     n.addColorStop(0, `rgba(${rgb},${a})`); n.addColorStop(1, `rgba(${rgb},0)`);
     g.fillStyle = n; g.fillRect(0, 0, SW, SH);
   };
-  glowAt(215, 80, 200, '255,60,40', 0.18);
+  glowAt(215, 80, 200, '255,60,40', 0.2);
   glowAt(215, 420, 260, '255,150,60', 0.08);
+  glowAt(60, 300, 170, '255,61,240', 0.12);
+  glowAt(380, 300, 170, '176,107,255', 0.14);
+  glowAt(215, 640, 200, '61,232,255', 0.08);
+  // vetrate colorate sulle mura
+  for (const [x, y, col] of [[44, 160, '255,61,240'], [386, 160, '176,107,255'], [44, 560, '61,232,255'], [386, 560, '255,210,58']]) {
+    g.fillStyle = `rgba(${col},0.22)`; g.beginPath(); g.moveTo(x - 8, y + 18); g.lineTo(x - 8, y - 6); g.arc(x, y - 6, 8, Math.PI, 0); g.lineTo(x + 8, y + 18); g.closePath(); g.fill();
+    g.strokeStyle = `rgba(${col},0.5)`; g.lineWidth = 1; g.stroke();
+  }
   // stemma della Legione di Ferro (originale): ingranaggio con occhio
   g.save(); g.translate(215, 470); g.globalAlpha = 0.3;
   g.strokeStyle = RED; g.lineWidth = 3;
@@ -354,17 +443,12 @@ function fortressImage() {
   }
   // nicchia del portone: buio, con la bandiera nemica in fondo
   g.fillStyle = '#060406'; g.fillRect(DOOR.x1, 22, DOOR.x2 - DOOR.x1, DOOR.y - 22);
-  // entrata della strada del passo (sopraelevata, a destra) e uscita verso il tubo (tra le palette)
-  g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
-  const upPath = RAMP_UP.slice(4).map(([x, y]) => [x, y + SH]);
-  g.strokeStyle = 'rgba(155,191,58,0.16)'; g.lineWidth = 30;
-  g.beginPath(); upPath.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke();
-  g.shadowColor = OLIVE; g.shadowBlur = 10; g.strokeStyle = 'rgba(155,191,58,0.7)'; g.lineWidth = 2;
-  for (const off of [-15, 15]) { offsetPath(g, upPath, off); g.stroke(); }
-  g.restore();
   g.save(); g.globalAlpha = 0.6; g.font = '6px "Press Start 2P", monospace'; g.textAlign = 'center';
   g.fillStyle = STEEL; g.fillText('TUBO PER LA VALLE', 215, 784);
   g.fillStyle = RED; g.fillText('POLVERIERA', POWDER.x, POWDER.y + 22);
+  g.fillStyle = MAGENTA; g.fillText('RONDA', 95, 416);
+  g.fillStyle = VIOLET; g.fillText('TORRE', 325, 416);
+  g.fillStyle = GOLD; g.fillText('MUNIZIONI', 215, 462);
   g.restore();
   drawWalls(g, UP.segs, '#c9b48a', '#fff4dc');
   sandbags(g, 76, 520, 108, 606); sandbags(g, 354, 520, 322, 606);
@@ -395,9 +479,16 @@ function drawFlipper(ctx, f, angle, on) {
 }
 
 // bunker di cemento (bumper) con feritoia che fa fuoco
-function drawBunker(ctx, b, flash, t, hot) {
+function drawBunker(ctx, b, flash, t, hot, color = AMBER) {
   ctx.save(); ctx.translate(b.x, b.y);
-  const ring = hot ? RED : AMBER;
+  const ring = hot ? RED : color;
+  // anello di luci che gira attorno al bunker
+  for (let k = 0; k < 10; k++) {
+    const a = (k / 10) * TAU + t * 1.5;
+    const on = flash > 0 || Math.floor(t * 10 + k) % 5 === 0;
+    ctx.fillStyle = on ? ring : 'rgba(255,255,255,0.08)';
+    ctx.beginPath(); ctx.arc(Math.cos(a) * (b.r + 6), Math.sin(a) * (b.r + 6), 1.6, 0, TAU); ctx.fill();
+  }
   glow(ctx, ring, flash > 0 ? 34 : 12);
   ctx.strokeStyle = flash > 0 ? '#fff' : ring; ctx.lineWidth = 3;
   ctx.beginPath(); ctx.arc(0, 0, b.r, 0, TAU); ctx.stroke();
@@ -538,6 +629,61 @@ function drawFires(ctx, t, list = FIRES) {
       ctx.beginPath(); ctx.arc(x + (k - 1) * 4, y - fl * 4, 2.5 + fl * 2.5, 0, TAU); ctx.fill();
     }
   }
+}
+
+// inserti luminosi del piano di gioco (frecce e pallini sotto il vetro)
+function drawInsert(ctx, x, y, color, on, shape = 'tri', size = 1) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(size, size);
+  if (on) glow(ctx, color, 14);
+  ctx.fillStyle = on ? color : 'rgba(255,255,255,0.09)';
+  ctx.beginPath();
+  if (shape === 'tri') { ctx.moveTo(0, -7); ctx.lineTo(8, 6); ctx.lineTo(-8, 6); ctx.closePath(); }
+  else if (shape === 'dia') { ctx.moveTo(0, -7); ctx.lineTo(6, 0); ctx.lineTo(0, 7); ctx.lineTo(-6, 0); ctx.closePath(); }
+  else ctx.arc(0, 0, 5, 0, TAU);
+  ctx.fill();
+  if (on) { noGlow(ctx); ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.beginPath(); ctx.arc(-1.5, -1.5, 1.6, 0, TAU); ctx.fill(); }
+  ctx.restore();
+}
+// colonna di frecce sotto un tiro: inseguimento quando il tiro e' acceso, lampo quando lo colpisci
+function shotLamps(ctx, x, y, color, lit, t, flashT = 0, show = 0, n = 3) {
+  for (let k = 0; k < n; k++) {
+    const chase = lit && Math.floor(t * 8) % n === n - 1 - k;
+    const col = show > 0 ? RAINBOW[(Math.floor(t * 12) + k) % RAINBOW.length] : color;
+    drawInsert(ctx, x, y - k * 17, col, show > 0 || flashT > 0 || chase || (lit && k === 0), 'tri', 0.9);
+  }
+}
+// MAELSTROM: bracci di fuoco a spirale che girano, scintille risucchiate, cuore bianco
+function drawVortex(ctx, t, power, parts) {
+  ctx.save(); ctx.translate(VORTEX.x, VORTEX.y);
+  ctx.globalCompositeOperation = 'lighter';
+  const arms = 6;
+  for (let k = 0; k < arms; k++) {
+    const base = (k / arms) * TAU + t * 3.2;
+    ctx.strokeStyle = RAINBOW[(k * 2 + Math.floor(t * 4)) % RAINBOW.length];
+    ctx.globalAlpha = 0.28 * power; ctx.lineWidth = 6 * power + 1;
+    ctx.beginPath();
+    for (let i = 0; i <= 30; i++) {
+      const f = i / 30; const r = VORTEX.r * (1 - f) * 0.95 + 4;
+      const a = base + f * 4.2;
+      if (i) ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); else ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    ctx.stroke();
+  }
+  const core = ctx.createRadialGradient(0, 0, 0, 0, 0, VORTEX.core * 2.2);
+  core.addColorStop(0, `rgba(255,255,255,${0.9 * power})`); core.addColorStop(0.4, `rgba(255,61,240,${0.6 * power})`); core.addColorStop(1, 'rgba(61,232,255,0)');
+  ctx.globalAlpha = 1; ctx.fillStyle = core; ctx.beginPath(); ctx.arc(0, 0, VORTEX.core * 2.2, 0, TAU); ctx.fill();
+  for (const v of parts) {
+    ctx.globalAlpha = Math.min(1, v.life) * (0.4 + 0.6 * power);
+    ctx.fillStyle = v.c; ctx.fillRect(Math.cos(v.a) * v.r - 1.5, Math.sin(v.a) * v.r - 1.5, 3, 3);
+  }
+  ctx.restore();
+}
+function drawScint(ctx, x, y, n, t, blink) {
+  for (let k = 0; k < 3; k++) {
+    const on = k < n;
+    drawInsert(ctx, x - 20 + k * 20, y, [CYAN, MAGENTA, VIOLET][k], on && (n < 3 || blink), 'dia', 1.1);
+  }
+  label(ctx, 'MAELSTROM', x, y + 10, n >= 3 ? (blink ? MAGENTA : CYAN) : 'rgba(255,255,255,0.35)', 5, 'center');
 }
 
 let dotCache = null;
@@ -732,13 +878,15 @@ export function createGame(canvas, hooks) {
     door: { hp: 4, max: 4, flash: 0, open: false },
     prog: freshProg(), done: OPS.map(() => false), level: 1,
     offensive: false, rinforzi: false, multiball: false, bombard: false, jackpot: 10000, bombJackpots: 0,
-    decollo: false, medals: 0, lastJackpot: -9, bombardT: 0,
+    decollo: false, medals: 0, lastJackpot: -9, bombardT: 0, multiT: 0, spent: false,
     combo: { n: 0, t: -9 }, comboMedal: false, extraLit: false, extraGiven: false,
     spin: { a: 0, v: 0, acc: 0 }, skillLane: -1, skillLive: false, saveGiven: false,
     bumpHits: 0, bonus: 0, nextBall: 400000,
     bumpFlash: [0, 0, 0], canFlash: [0, 0, 0], qgFlash: 0, laneFlash: 0, tunnelFlash: 0, powderFlash: 0,
     fx: [], smoke: [], rings: [], scorch: [], shells: [], texts: [], banner: null, shake: 0, flash: null,
     camY: 0, fortT: 0, sky: null, skyFade: 0, skyBall: null, bombsT: 0,
+    ammo: [true, true, true], ammoReset: 0, spin2: { a: 0, v: 0, acc: 0 },
+    scint: 0, loot: null, lootNext: 2, lootLast: '', mael: null, vortex: [], show: 0, shotFlash: {},
   };
   const snd = createWarAudio();
   const touchFlip = [new Set(), new Set()];
@@ -779,13 +927,14 @@ export function createGame(canvas, hooks) {
   function floatPts(x, y, pts, color) { s.texts.push({ text: String(pts), color, x, y, life: 0.8 }); }
 
   // esplosione sul tavolo (coordinate del mondo): palla di fuoco, onda d'urto, schegge, fumo, bruciatura
-  function explode(x, y, size = 1, scorch = true) {
+  function explode(x, y, size = 1, scorch = true, colors = null) {
     s.rings.push({ x, y, r: 3, max: 20 + size * 34, life: 0.3 });
     s.fx.push({ kind: 'ball', x, y, r: 4 * size, max: 22 * size, life: 0.45 + size * 0.12, t0: 0.45 + size * 0.12 });
     for (let i = 0; i < 8 + size * 10; i++) {
       const a = Math.random() * TAU; const v = 50 + Math.random() * 240 * Math.sqrt(size);
-      s.fx.push({ kind: 'spark', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.25 + Math.random() * 0.45, color: Math.random() < 0.5 ? GOLD : FIRE });
+      s.fx.push({ kind: 'spark', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.25 + Math.random() * 0.45, color: colors ? colors[i % colors.length] : Math.random() < 0.5 ? GOLD : FIRE });
     }
+    if (colors) s.rings.push({ x, y, r: 2, max: 30 + size * 40, life: 0.4, color: colors[0] });
     for (let i = 0; i < 2 + size * 2; i++) s.smoke.push({ x: x + (Math.random() - 0.5) * 16 * size, y, r: 6 + Math.random() * 8 * size, life: 1 + Math.random(), max: 2 });
     if (scorch) s.scorch.push({ x, y, r: 8 + size * 8, life: 8 });
     if (s.fx.length > 450) s.fx.splice(0, s.fx.length - 450);
@@ -804,7 +953,15 @@ export function createGame(canvas, hooks) {
     s.balls.push({ x: BALL_HOME.x, y: BALL_HOME.y, vx: 0, vy: 0, st: 'lane', tb: 'low', trail: [], rt: 0, hold: 0 });
     s.skillLane = Math.floor(Math.random() * 3); s.skillLive = true;
   }
-  const multi = () => s.multiball || s.bombard;
+  const multi = () => s.multiball || s.bombard || Boolean(s.mael) || s.spent;
+  // giochi di luce: tutti gli inserti girano nei colori dell'arcobaleno
+  function lightShow(sec = 2) { s.show = Math.max(s.show, sec); }
+  function shotLit(key) { s.shotFlash[key] = 0.6; }
+  // lo stesso circuito ripetuto di fila rende sempre meno: premia chi varia i tiri
+  function repeatFactor(key) {
+    s.rep = s.repKey === key ? (s.rep || 0) + 1 : 0; s.repKey = key;
+    return Math.max(0.2, 1 - 0.2 * Math.max(0, s.rep - 1));
+  }
   // la pallina si ferma in una buca e riparte dopo `delay` secondi con la spinta `out`
   function holdBall(b, tb, x, y, delay, out, sound = 'eject') {
     Object.assign(b, { st: 'held', tb, x, y, vx: 0, vy: 0, hold: delay, out, sound });
@@ -865,6 +1022,7 @@ export function createGame(canvas, hooks) {
 
   function jackpot(x, y, wyY = y) {
     // un jackpot alla volta: le raffiche di 4 palline non moltiplicano i premi
+    if (!s.multiball && !s.bombard) { addScore(1500); return; }
     if (s.t - s.lastJackpot < 1.2) { addScore(2000); return; }
     s.lastJackpot = s.t;
     if (s.bombard) {
@@ -881,6 +1039,7 @@ export function createGame(canvas, hooks) {
   }
 
   function onOrbit(b, reverse) {
+    shotLit('trench');
     b.st = 'orbit'; b.rt = 0; b.rev = reverse;
     s.spin.v = 18 + Math.random() * 8;
     const pts = addScore(reverse ? 3500 : 2000);
@@ -892,6 +1051,7 @@ export function createGame(canvas, hooks) {
   }
 
   function onTunnel(b) {
+    shotLit('pista');
     snd.tunnel(); buzz(25);
     sparks(220, 396, STEEL, 14, 200);
     if (s.decollo && !multi()) { startSky(b); return; }
@@ -903,6 +1063,7 @@ export function createGame(canvas, hooks) {
   }
 
   function onRamp(b) {
+    shotLit('passo');
     combo();
     if (multi()) {
       // in multiball la strada del passo gira e torna giu': jackpot
@@ -934,7 +1095,7 @@ export function createGame(canvas, hooks) {
   }
 
   function startCounter(b) {
-    s.multiball = true; s.rinforzi = false; s.jackpot = 10000; s.save = 10;
+    s.multiball = true; s.multiT = 45; s.rinforzi = false; s.jackpot = 10000; s.save = 10;
     callout('CONTRATTACCO!', GOLD, 'JACKPOT SUL PASSO E SUL CARRO', 3);
     snd.multiball(); buzz(100); flash(GOLD, 0.4);
     ejectQG(b, 0.6);
@@ -959,9 +1120,10 @@ export function createGame(canvas, hooks) {
       ejectQG(b, 1.6);
       return;
     }
+    if (s.scint >= 3 && !multi()) { startMael(b); return; }
     if (s.bombard) { addScore(2500); ejectQG(b, 0.8); combo(); return; }
-    if (s.medals >= 5 && !s.multiball) { startBombard(b); return; }
-    if (s.rinforzi && !s.multiball) { startCounter(b); return; }
+    if (s.medals >= 5 && !multi()) { startBombard(b); return; }
+    if (s.rinforzi && !multi()) { startCounter(b); return; }
     const pts = addScore(2500);
     callout('QUARTIER GENERALE', RED, `+${pts}`);
     combo();
@@ -1057,6 +1219,7 @@ export function createGame(canvas, hooks) {
   function onDoorHit() {
     const d = s.door;
     d.hp -= 1; d.flash = 0.2;
+    checkLoot('door', 215, DOOR.y + 20);
     snd.doorHit(d.hp); buzz(30); sparks(215, DOOR.y - SH, GOLD, 14, 240);
     if (d.hp > 0) { const pts = addScore(1500); floatPts(215, DOOR.y + 14 - SH, pts, GOLD); return; }
     d.open = true;
@@ -1093,6 +1256,8 @@ export function createGame(canvas, hooks) {
   }
   function onPowder(b) {
     s.powderFlash = 1;
+    checkLoot('powder', POWDER.x, POWDER.y);
+    if (s.scint >= 3 && !multi()) { snd.powder(); explode(POWDER.x, POWDER.y - SH, 2, true, [MAGENTA, VIOLET, CYAN]); startMael(b); return; }
     const pts = addScore(4000 * s.level);
     snd.powder(); buzz(90); s.shake = 0.6; flash(FIRE, 0.3);
     for (let i = 0; i < 4; i++) setTimeout(() => explode(POWDER.x - i * 26 + Math.random() * 10, POWDER.y - SH + Math.random() * 30, 1.2), i * 220);
@@ -1104,13 +1269,137 @@ export function createGame(canvas, hooks) {
     combo();
   }
 
+  // ------------------------------ circuiti, bottino e maelstrom -----------------
+  function addScint(why) {
+    if (s.mael) return;
+    const before = s.scint;
+    s.scint = Math.min(3, s.scint + 1);
+    if (s.scint >= 3 && before < 3) {
+      callout('MAELSTROM PRONTO', MAGENTA, '3 SCINTILLE: QG O POLVERIERA', 3);
+      snd.maelReady(); flash(MAGENTA, 0.3); lightShow(1.5);
+    } else if (s.scint > before) {
+      snd.scint(s.scint);
+      s.texts.push({ text: `SCINTILLA ${why}`, color: CYAN, x: 215, y: 520, life: 1.3 });
+    }
+  }
+  function onPonte(b) {
+    b.st = 'ponte'; b.rt = 0;
+    const pts = addScore(4000 * repeatFactor('ponte'));
+    callout('CIRCUITO DEL PONTE', CYAN, `GIRO DELLA MORTE +${pts}`);
+    snd.circuit(0); buzz(20); shotLit('ponte'); lightShow(0.8);
+    if (multi()) jackpot(124, 392);
+    addScint('PONTE');
+    combo();
+  }
+  function onRonda(b) {
+    b.st = 'ronda'; b.rt = 0;
+    const pts = addScore(4500 * repeatFactor('ronda'));
+    callout('CAMMINO DI RONDA', MAGENTA, `+${pts}  ASSEDIO +5`);
+    s.fortT += 5;
+    snd.circuit(1); buzz(20); shotLit('ronda');
+    checkLoot('ronda', 95, 392);
+    addScint('RONDA');
+    combo();
+  }
+  function onTorre(b) {
+    b.st = 'torre'; b.rt = 0;
+    s.spin2.v = 16 + Math.random() * 8;
+    const pts = addScore(5000 * repeatFactor('torre'));
+    callout('LA TORRE', VIOLET, `SPIRALE +${pts}  ASSEDIO +5`);
+    s.fortT += 5;
+    snd.circuit(2); buzz(20); shotLit('torre');
+    checkLoot('torre', 325, 392);
+    addScint('TORRE');
+    combo();
+  }
+  function onAmmo(i) {
+    s.ammo[i] = false;
+    const t = AMMO[i];
+    const pts = addScore(800);
+    floatPts((t.x1 + t.x2) / 2, t.y - 20 - SH, pts, GOLD);
+    snd.ammo(i); sparks((t.x1 + t.x2) / 2, t.y - SH, GOLD, 10);
+    if (s.ammo.every((x) => !x)) {
+      const p2 = addScore(7000);
+      callout('MUNIZIONI RECUPERATE', GOLD, `+${p2}`, 2);
+      snd.ammoDone(); lightShow(1);
+      explode(215, t.y - SH, 1, false, [GOLD, LIME, CYAN]);
+      checkLoot('ammo', 215, t.y);
+      addScint('MUNIZIONI');
+      s.ammoReset = 2;
+    }
+  }
+  // BOTTINO DI GUERRA: un tiro della fortezza si accende d'oro per 12 secondi
+  function checkLoot(key, x, y) {
+    if (!s.loot || s.loot.shot !== key) return;
+    const pts = addScore(12000 * s.level, false);
+    callout('BOTTINO DI GUERRA!', GOLD, `+${pts}`, 2);
+    snd.loot(); buzz(60); lightShow(1.5); flash(GOLD, 0.2);
+    explode(x, y - SH, 1.2, false, [GOLD, '#ffffff', LIME]);
+    s.lootLast = key; s.loot = null; s.lootNext = 3;
+  }
+  function startMael(b) {
+    s.mael = { t: 35, mult: 1, jps: 0, total: 0, lastJp: -9 };
+    s.scint = 0; s.save = 15; s.rinforzi = false;
+    callout('MAELSTROM!', MAGENTA, '6 PALLINE NEL VORTICE DI FUOCO', 3);
+    snd.maelstrom(); buzz(200); flash(MAGENTA, 0.6); s.shake = 0.8; lightShow(4);
+    for (let i = 0; i < 8; i++) explode(VORTEX.x + Math.cos(i) * 90, VORTEX.y + Math.sin(i) * 90, 1, false, [MAGENTA, VIOLET, CYAN, FIRE]);
+    if (b.tb === 'up' || b.tb === 'path') {
+      Object.assign(b, { st: 'pipe', tb: 'path', rt: 0 });
+      snd.fortressDown();
+    } else ejectQG(b, 1.0);
+    // le altre cinque palline escono dal vortice, una alla volta, girando
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * TAU;
+      const nb = { trail: [], rt: 0 };
+      holdBall(nb, 'low', VORTEX.x, VORTEX.y, 1.0 + i * 0.45, {
+        x: VORTEX.x + Math.cos(a) * 34, y: VORTEX.y + Math.sin(a) * 34,
+        vx: -Math.sin(a) * 620 + Math.cos(a) * 260, vy: Math.cos(a) * 620 + Math.sin(a) * 260,
+      }, 'vortex');
+      s.balls.push(nb);
+    }
+  }
+  function endMael() {
+    const m = s.mael;
+    s.mael = null;
+    callout('FINE MAELSTROM', MAGENTA, `${m.jps} JACKPOT  +${m.total}`, 3);
+    snd.maelEnd();
+    explode(VORTEX.x, VORTEX.y, 2.2, true, [MAGENTA, VIOLET, CYAN, GOLD]);
+    const left = s.balls.filter((b) => b.st !== 'gone');
+    if (left.length > 1) { s.multiball = true; s.multiT = 20; s.jackpot = 10000; }
+  }
+  // il vortice: trascina le palline in tondo verso il centro; chi passa nel cuore fa jackpot e viene sparata fuori
+  function vortexPull(b, dt) {
+    const dx = b.x - VORTEX.x; const dy = b.y - VORTEX.y; const d = Math.hypot(dx, dy);
+    if (d > VORTEX.r || d < 1) return;
+    const k = 1 - d / VORTEX.r;
+    const tang = 1700 * k; const rad = 650 * k;
+    b.vx += (-dy / d * tang - dx / d * rad) * dt;
+    b.vy += (dx / d * tang - dy / d * rad) * dt;
+    if (d < VORTEX.core && (b.vgate ?? -9) < s.t) {
+      b.vgate = s.t + 0.9;
+      const m = s.mael;
+      if (s.t - m.lastJp > 0.35) {
+        m.lastJp = s.t;
+        const pts = addScore(1500 * s.level * m.mult, false);
+        m.jps += 1; m.total += pts;
+        callout(`MAELSTROM x${m.mult}`, RAINBOW[m.jps % RAINBOW.length], `JACKPOT +${pts}`, 2);
+        snd.maelJackpot(m.mult); buzz(40); lightShow(0.6);
+        explode(VORTEX.x, VORTEX.y, 1.1, false, [RAINBOW[m.jps % 8], RAINBOW[(m.jps + 3) % 8], '#ffffff']);
+        m.mult = Math.min(5, m.mult + 1);
+      }
+      const a = Math.random() * TAU;
+      b.x = VORTEX.x + Math.cos(a) * (VORTEX.core + 4); b.y = VORTEX.y + Math.sin(a) * (VORTEX.core + 4);
+      b.vx = Math.cos(a) * 900; b.vy = Math.sin(a) * 900 - 200;
+    }
+  }
+
   function loseBall() {
     const bonus = addScore(s.bonus, true);
     s.bonus = 0;
     s.ballsLeft -= 1; hooks.onLives?.(s.ballsLeft);
     s.shake = 0.4; buzz(80);
     s.mult = 1; s.lanes = [false, false, false];
-    s.combo = { n: 0, t: -9 };
+    s.combo = { n: 0, t: -9 }; s.mael = null; s.loot = null;
     if (s.ballsLeft <= 0) { s.over = true; callout('FINE DELLA GUERRA', RED, `BONUS +${bonus}`, 3); snd.gameOver(); hooks.onGameOver?.(s.score); return; }
     callout(`BONUS +${bonus}`, AMBER, `PALLINE ${s.ballsLeft}`, 3); snd.drain();
     s.drained = 1.6;
@@ -1128,12 +1417,14 @@ export function createGame(canvas, hooks) {
     const left = s.balls.filter((x) => x.st !== 'gone' && x !== b);
     if (left.length) {
       if (left.length === 1) {
+        if (s.mael) endMael();
         if (s.bombard) { s.bombard = false; callout('FINE BOMBARDAMENTO', RED, `${s.bombJackpots} JACKPOT`, 2); snd.multiballEnd(); }
         if (s.multiball) { s.multiball = false; callout('FINE CONTRATTACCO', AMBER); snd.multiballEnd(); }
+        s.spent = false;
       }
       return;
     }
-    s.multiball = false; s.bombard = false;
+    s.multiball = false; s.bombard = false; s.mael = null; s.spent = false;
     loseBall();
   }
 
@@ -1221,6 +1512,7 @@ export function createGame(canvas, hooks) {
   }
 
   function stepLow(b, dt, py) {
+    if (s.mael && b.st === 'play') vortexPull(b, dt);
     for (const sg of LOW.segs) collideSeg(b, sg);
     collideTargets(b, PLATOON, s.platoon, onPlatoon);
     collideTank(b);
@@ -1237,6 +1529,7 @@ export function createGame(canvas, hooks) {
     const up = py >= RAMP_MOUTH.y2 - 4 && b.y < RAMP_MOUTH.y2 && b.vy < -320;
     if (up && b.x > RAMP_MOUTH.x1 && b.x < RAMP_MOUTH.x2) { onRamp(b); return; }
     if (up && b.x > TUNNEL_MOUTH.x1 && b.x < TUNNEL_MOUTH.x2) { onTunnel(b); return; }
+    if (up && b.x > PONTE_MOUTH.x1 && b.x < PONTE_MOUTH.x2) { onPonte(b); return; }
     if (Math.hypot(b.x - QG.x, b.y - QG.y) < QG.r - 2) { onQG(b); return; }
     ROLLOVERS.forEach((r, i) => {
       const inside = Math.abs(b.x - r.x) < 16 && Math.abs(b.y - r.y) < 14;
@@ -1246,9 +1539,21 @@ export function createGame(canvas, hooks) {
     if (b.y > SH + 20) drain(b);
   }
 
-  function stepUp(b) {
+  function stepUp(b, py) {
     for (const sg of UP.segs) collideSeg(b, sg);
     collideTargets(b, SENTRIES, s.sentries, onSentry);
+    // casse di munizioni (bersagli orizzontali)
+    AMMO.forEach((t, i) => {
+      if (!s.ammo[i]) return;
+      const [cx, cy] = closest(b.x, b.y, t.x1, t.y, t.x2, t.y);
+      let dx = b.x - cx; let dy = b.y - cy; const d = Math.hypot(dx, dy);
+      if (d >= R + 4 || d === 0) return;
+      dx /= d; dy /= d;
+      b.x = cx + dx * (R + 4); b.y = cy + dy * (R + 4);
+      const vn = b.vx * dx + b.vy * dy;
+      if (vn < 0) { b.vx -= 1.5 * vn * dx; b.vy -= 1.5 * vn * dy; }
+      onAmmo(i);
+    });
     // portone (finche' e' chiuso)
     if (!s.door.open) {
       const [cx, cy] = closest(b.x, b.y, DOOR.x1, DOOR.y, DOOR.x2, DOOR.y);
@@ -1267,6 +1572,9 @@ export function createGame(canvas, hooks) {
       s.smoke.push({ x: bm.x, y: bm.y - SH, r: 8, life: 1, max: 1.5 });
     });
     if (b.st !== 'play') return;
+    const up = py >= RONDA_MOUTH.y2 - 4 && b.y < RONDA_MOUTH.y2 && b.vy < -320;
+    if (up && b.x > RONDA_MOUTH.x1 && b.x < RONDA_MOUTH.x2) { onRonda(b); return; }
+    if (up && b.x > TORRE_MOUTH.x1 && b.x < TORRE_MOUTH.x2) { onTorre(b); return; }
     if (s.door.open && Math.hypot(b.x - FLAG.x, b.y - FLAG.y) < FLAG.r - 1) { onFlag(b); return; }
     if (Math.hypot(b.x - POWDER.x, b.y - POWDER.y) < POWDER.r - 2) { onPowder(b); return; }
     // tra le palette: giu' nel tubo, si torna nella valle
@@ -1286,7 +1594,7 @@ export function createGame(canvas, hooks) {
     const py = b.y;
     b.x += b.vx * dt; b.y += b.vy * dt;
     FLIPPERS.forEach((f, i) => collideFlipper(b, f, s.flip[i]));
-    if (b.tb === 'up') stepUp(b); else stepLow(b, dt, py);
+    if (b.tb === 'up') stepUp(b, py); else stepLow(b, dt, py);
   }
 
   function collideBalls(list) {
@@ -1328,7 +1636,19 @@ export function createGame(canvas, hooks) {
 
   function update(dt) {
     s.t += dt;
-    snd.setMode(s.sky ? 'sky' : s.bombard ? 'bombard' : s.multiball ? 'multiball' : 'normal');
+    snd.setMode(s.sky ? 'sky' : s.mael ? 'maelstrom' : s.bombard ? 'bombard' : s.multiball ? 'multiball' : s.camY < -SH / 2 ? 'fortress' : 'normal');
+    s.show = Math.max(0, s.show - dt);
+    for (const k of Object.keys(s.shotFlash)) s.shotFlash[k] = Math.max(0, s.shotFlash[k] - dt);
+    // vortice: scintille che vengono risucchiate (anche quando e' solo "pronto", piu' deboli)
+    if (s.mael || s.scint >= 3) {
+      const n = s.mael ? 3 : 0.6;
+      if (Math.random() < dt * 30 * n) {
+        const a = Math.random() * TAU; const r = VORTEX.r * (0.7 + Math.random() * 0.4);
+        s.vortex.push({ a, r, life: 1.2, c: RAINBOW[Math.floor(Math.random() * 8)] });
+      }
+    }
+    for (const v of s.vortex) { v.a += dt * (4 + 120 / Math.max(10, v.r)); v.r -= dt * 110; v.life -= dt; }
+    s.vortex = s.vortex.filter((v) => v.life > 0 && v.r > 4);
     snd.tick(dt);
     s.shake = Math.max(0, s.shake - dt);
     if (s.flash) { s.flash.life -= dt; if (s.flash.life <= 0) s.flash = null; }
@@ -1359,6 +1679,27 @@ export function createGame(canvas, hooks) {
     if (s.platoonReset > 0) { s.platoonReset -= dt; if (s.platoonReset <= 0) s.platoon = [true, true, true, true]; }
     if (s.sentryReset > 0) { s.sentryReset -= dt; if (s.sentryReset <= 0) s.sentries = SENTRIES.map(() => true); }
     for (let i = 0; i < 3; i++) { s.bumpFlash[i] = Math.max(0, s.bumpFlash[i] - dt); s.canFlash[i] = Math.max(0, s.canFlash[i] - dt); }
+    if (s.ammoReset > 0) { s.ammoReset -= dt; if (s.ammoReset <= 0) s.ammo = [true, true, true]; }
+    // maelstrom a tempo
+    if (s.mael) { s.mael.t -= dt; if (s.mael.t <= 0) endMael(); }
+    // bottino: solo quando la pallina e' nella fortezza
+    if (s.balls.some((b) => b.tb === 'up')) {
+      if (s.loot) { s.loot.t -= dt; if (s.loot.t <= 0) { s.lootLast = s.loot.shot; s.loot = null; s.lootNext = 2; } }
+      else {
+        s.lootNext -= dt;
+        if (s.lootNext <= 0) {
+          const opts = LOOT_SHOTS.filter((k) => k !== s.lootLast && !(k === 'door' && s.door.open));
+          s.loot = { shot: opts[Math.floor(Math.random() * opts.length)], t: 12 };
+          snd.lootLit();
+        }
+      }
+    }
+    // spinner della torre
+    if (s.spin2.v > 0.3) {
+      s.spin2.a += s.spin2.v * dt * TAU; s.spin2.acc += s.spin2.v * dt;
+      s.spin2.v *= Math.exp(-dt * 0.9);
+      while (s.spin2.acc >= 1) { s.spin2.acc -= 1; addScore(250); snd.spinner(s.spin2.v); }
+    } else s.spin2.v = 0;
 
     // carro armato: pattuglia, punta la pallina e ogni tanto fa fuoco sul campo
     const tk = s.tank;
@@ -1387,11 +1728,16 @@ export function createGame(canvas, hooks) {
       }
     }
     // bombardamento: bombe che cadono ovunque nella valle (solo scena, i jackpot li fanno i tiri)
+    if (s.multiball) {
+      // il contrattacco dura 45 secondi: poi le palline restano in gioco ma senza jackpot
+      s.multiT -= dt;
+      if (s.multiT <= 0) { s.multiball = false; s.spent = true; callout('FINE CONTRATTACCO', AMBER, 'PALLINE SUPERSTITI IN GIOCO', 2); snd.multiballEnd(); }
+    }
     if (s.bombard) {
       // dopo 40 secondi cessa il bombardamento: le palline rimaste continuano come contrattacco
       s.bombardT -= dt;
       if (s.bombardT <= 0) {
-        s.bombard = false; s.multiball = true; s.jackpot = 10000;
+        s.bombard = false; s.multiball = true; s.multiT = 20; s.jackpot = 10000;
         callout('CESSATE IL FUOCO', RED, `${s.bombJackpots} JACKPOT - SI CONTINUA`, 2); snd.multiballEnd();
       }
       s.bombsT -= dt;
@@ -1452,7 +1798,10 @@ export function createGame(canvas, hooks) {
     for (const b of s.balls) {
       if (b.st === 'held') {
         b.hold -= dt;
-        if (b.hold <= 0) { Object.assign(b, { st: 'play' }, b.out); snd.eject(); }
+        if (b.hold <= 0) {
+          Object.assign(b, { st: 'play' }, b.out);
+          if (b.sound === 'vortex') { snd.vortexBall(); sparks(b.x, b.y, MAGENTA, 14, 260); } else snd.eject();
+        }
       } else if (b.st === 'ramp') {
         b.rt += dt / RAMP_BACK_TIME;
         const [x, y] = rampBackPoint(Math.min(1, b.rt));
@@ -1474,6 +1823,13 @@ export function createGame(canvas, hooks) {
         const [x, y] = orbitPoint(b.rev ? 1 - f : f);
         b.x = x; b.y = y;
         if (b.rt >= 1) { b.st = 'play'; if (b.rev) { b.vx = 0; b.vy = 300; } else { b.vx = 20; b.vy = 420; } }
+      } else if (b.st === 'ponte' || b.st === 'ronda' || b.st === 'torre') {
+        const [pt, time, out] = b.st === 'ponte' ? [pontePoint, PONTE_TIME, PONTE_OUT]
+          : b.st === 'ronda' ? [rondaPoint, RONDA_TIME, { vx: -110, vy: 220 }] : [torrePoint, TORRE_TIME, { vx: 110, vy: 220 }];
+        b.rt += dt / time;
+        const [x, y] = pt(Math.min(1, b.rt));
+        b.x = x; b.y = y;
+        if (b.rt >= 1) { Object.assign(b, { st: 'play' }, out); snd.railOut(); }
       } else if (b.st === 'tunnel') {
         b.rt += dt / TUNNEL_TIME;
         if (b.rt >= 1) {
@@ -1527,13 +1883,11 @@ export function createGame(canvas, hooks) {
     drawSearchlights(ctx, s.t, s.bombard || s.offensive);
     drawFires(ctx, s.t);
 
+    if (s.mael || s.scint >= 3) drawVortex(ctx, s.t, s.mael ? 1 : 0.25, s.vortex);
     // batterie in alto (quella del tiro d'asso lampeggia)
     ROLLOVERS.forEach((r, i) => {
-      const on = s.lanes[i] || (s.laneFlash > 0 && blink) || (s.skillLive && i === s.skillLane && blink);
-      ctx.save(); if (on) glow(ctx, OLIVE, 16);
-      ctx.fillStyle = on ? OLIVE : '#26381a';
-      ctx.beginPath(); ctx.arc(r.x, r.y, 7, 0, TAU); ctx.fill();
-      noGlow(ctx); ctx.restore();
+      const on = s.lanes[i] || (s.laneFlash > 0 && blink) || (s.skillLive && i === s.skillLane && blink) || s.show > 0;
+      drawInsert(ctx, r.x, r.y, s.show > 0 ? RAINBOW[(i * 3 + Math.floor(s.t * 10)) % 8] : [CYAN, MAGENTA, LIME][i], on, 'dot', 1.4);
     });
     label(ctx, `x${s.mult}`, 226, 66, s.mult > 1 ? OLIVE : '#4a5a32', 9, 'center');
 
@@ -1568,11 +1922,12 @@ export function createGame(canvas, hooks) {
     }
 
     // frecce dei tiri
-    arrow(ctx, 380, 394, AMBER, (!s.done[0] || multi()) && blink);
-    arrow(ctx, 314, 362, multi() ? GOLD : OLIVE, blink);
-    arrow(ctx, 220, 362, s.decollo ? STEEL : '#8a8a8a', (s.decollo || multi()) && !blink);
+    shotLamps(ctx, 380, 394, AMBER, !s.done[0] || multi(), s.t, s.shotFlash.trench, s.show, 2);
+    shotLamps(ctx, 314, 368, multi() ? GOLD : LIME, true, s.t, s.shotFlash.passo, s.show);
+    shotLamps(ctx, 124, 368, CYAN, s.scint < 3, s.t, s.shotFlash.ponte, s.show);
+    shotLamps(ctx, 220, 368, s.decollo ? BLUE : STEEL, s.decollo || multi(), s.t, s.shotFlash.pista, s.show, 1);
 
-    BUNKERS.forEach((bm, i) => drawBunker(ctx, bm, s.bumpFlash[i], s.t, s.bombard));
+    BUNKERS.forEach((bm, i) => drawBunker(ctx, bm, s.bumpFlash[i], s.t, s.bombard, s.show > 0 ? RAINBOW[(i * 2 + Math.floor(s.t * 8)) % 8] : [CYAN, MAGENTA, LIME][i]));
     PLATOON.forEach((tg, i) => drawSoldier(ctx, tg, s.platoon[i], !s.done[1] && blink && i === Math.floor(s.t * 5) % 4, s.t));
     const tk = s.tank;
     if (tk.wreck > 0) drawWreck(ctx, tk.x, TANK_Y, s.t);
@@ -1583,15 +1938,18 @@ export function createGame(canvas, hooks) {
         ctx.beginPath(); ctx.arc(tk.x + Math.cos(tk.aim) * 32, TANK_Y + Math.sin(tk.aim) * 32, 7, 0, TAU); ctx.fill(); noGlow(ctx); ctx.restore();
       }
     }
+    ctx.drawImage(railsImage('low'), 0, 0);
     FLIPPERS.forEach((f, i) => drawFlipper(ctx, f, s.flip[i].angle, s.flip[i].held));
+    drawScint(ctx, 215, 540, s.scint, s.t, blink);
 
     // pannello delle operazioni
     OPS.forEach((m, i) => {
       const x = 62 + i * 61; const y = 432;
       const done = s.done[i];
-      ctx.fillStyle = done ? OLIVE : s.offensive ? (blink ? RED : '#55101c') : 'rgba(255,255,255,0.08)';
+      const oc = [AMBER, LIME, RED, CYAN, MAGENTA, BLUE][i];
+      ctx.fillStyle = done ? oc : s.offensive ? (blink ? RED : '#55101c') : 'rgba(255,255,255,0.08)';
       ctx.fillRect(x - 29, y, 58, 16);
-      ctx.strokeStyle = done ? OLIVE : 'rgba(255,178,56,0.35)'; ctx.lineWidth = 1; ctx.strokeRect(x - 29, y, 58, 16);
+      ctx.strokeStyle = done ? oc : `${oc}88`; ctx.lineWidth = 1; ctx.strokeRect(x - 29, y, 58, 16);
       label(ctx, m.name, x, y + 5, done ? '#0c0d08' : '#f0e4c8', m.name.length > 7 ? 4 : 5, 'center');
       const p = Math.min(m.need, s.prog[m.key]);
       if (m.need > 1) for (let k = 0; k < m.need; k++) { ctx.fillStyle = k < p || done ? OLIVE : '#333'; ctx.fillRect(x - m.need * 5 + 2 + k * 10, y + 20, 7, 3); }
@@ -1655,8 +2013,40 @@ export function createGame(canvas, hooks) {
     } else if (blink) label(ctx, 'BANDIERA!', 215, DOOR.y + 10, GOLD, 7, 'center');
     CANNONS.forEach((b, i) => drawCannon(ctx, b, s.canFlash[i], s.t));
     SENTRIES.forEach((tg, i) => drawSoldier(ctx, tg, s.sentries[i], false, s.t, tg.side < 0));
-    hole(ctx, POWDER, FIRE, !s.decollo, blink, s.powderFlash > 0);
+    hole(ctx, POWDER, s.scint >= 3 ? MAGENTA : FIRE, !s.decollo || s.scint >= 3, blink, s.powderFlash > 0);
+    if (s.scint >= 3 && blink) label(ctx, 'MAELSTROM', POWDER.x, POWDER.y - 30, MAGENTA, 6, 'center');
+    // casse di munizioni
+    AMMO.forEach((t, i) => {
+      const cx = (t.x1 + t.x2) / 2;
+      if (!s.ammo[i]) { ctx.fillStyle = 'rgba(60,50,30,0.6)'; ctx.fillRect(t.x1, t.y - 2, t.x2 - t.x1, 4); return; }
+      ctx.save(); glow(ctx, GOLD, 10);
+      ctx.fillStyle = '#6a5020'; ctx.fillRect(t.x1, t.y - 6, t.x2 - t.x1, 10);
+      noGlow(ctx);
+      ctx.strokeStyle = GOLD; ctx.lineWidth = 1.5; ctx.strokeRect(t.x1, t.y - 6, t.x2 - t.x1, 10);
+      ctx.beginPath(); ctx.moveTo(t.x1, t.y - 6); ctx.lineTo(t.x2, t.y + 4); ctx.moveTo(t.x2, t.y - 6); ctx.lineTo(t.x1, t.y + 4); ctx.stroke();
+      ctx.restore();
+      drawInsert(ctx, cx, t.y + 26, [GOLD, LIME, CYAN][i], s.show > 0 || Math.floor(s.t * 6) % 3 === i, 'dot', 0.9);
+    });
+    // spinner della torre
+    const sh2 = Math.abs(Math.cos(s.spin2.a));
+    ctx.save(); if (s.spin2.v > 1) glow(ctx, VIOLET, 12);
+    ctx.fillStyle = s.spin2.v > 1 ? '#f0d8ff' : '#4a2a6a';
+    ctx.fillRect(SPIN2.x - 13, SPIN2.y - 1 - sh2 * 5, 26, 2 + sh2 * 10);
+    noGlow(ctx); ctx.restore();
+    shotLamps(ctx, 95, 368, MAGENTA, true, s.t, s.shotFlash.ronda, s.show);
+    shotLamps(ctx, 325, 352, VIOLET, true, s.t, s.shotFlash.torre, s.show, 2);
+    // bottino: il tiro acceso d'oro
+    if (s.loot) {
+      const pos = { ronda: [95, 360], torre: [325, 350], door: [215, DOOR.y + 34], powder: [POWDER.x, POWDER.y + 34], ammo: [215, 474] }[s.loot.shot];
+      const pulse = 0.6 + 0.4 * Math.sin(s.t * 10);
+      ctx.save(); glow(ctx, GOLD, 24 * pulse);
+      ctx.strokeStyle = GOLD; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(pos[0], pos[1], 16 + pulse * 4, 0, TAU); ctx.stroke();
+      noGlow(ctx); ctx.restore();
+      label(ctx, `BOTTINO ${Math.ceil(s.loot.t)}`, pos[0], pos[1] + 22, GOLD, 6, 'center');
+    }
+    ctx.drawImage(railsImage('up'), 0, 0);
     FLIPPERS.forEach((f, i) => drawFlipper(ctx, f, s.flip[i].angle, s.flip[i].held));
+    drawScint(ctx, 215, 500, s.scint, s.t, blink);
     const fortBall = s.balls.some((b) => b.tb === 'up');
     if (fortBall && s.fortT > 0) {
       label(ctx, `ASSEDIO ${Math.ceil(s.fortT)}`, 215, 748, s.fortT < 10 && blink ? RED : KHAKI, 8, 'center');
@@ -1679,7 +2069,7 @@ export function createGame(canvas, hooks) {
     }
     ctx.globalAlpha = 1;
     for (const g of s.rings) {
-      ctx.globalAlpha = (g.life / 0.3) * 0.6; ctx.strokeStyle = '#fff2d0'; ctx.lineWidth = 3;
+      ctx.globalAlpha = Math.min(1, g.life / 0.3) * 0.6; ctx.strokeStyle = g.color || '#fff2d0'; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.arc(g.x, g.y, g.r, 0, TAU); ctx.stroke();
     }
     ctx.globalAlpha = 1;
@@ -1719,14 +2109,14 @@ export function createGame(canvas, hooks) {
         const y = b.tb === 'path' ? b.y : wy(b);
         if (b.st !== 'held') {
           b.trail.forEach((p, i) => {
-            ctx.globalAlpha = (i / b.trail.length) * 0.25; ctx.fillStyle = s.bombard ? RED : AMBER;
+            ctx.globalAlpha = (i / b.trail.length) * (s.mael ? 0.45 : 0.25); ctx.fillStyle = s.mael ? MAGENTA : s.bombard ? RED : AMBER;
             ctx.beginPath(); ctx.arc(p.x, p.y, R * 0.8, 0, TAU); ctx.fill();
           });
           ctx.globalAlpha = 1;
         }
         if (b.st === 'held') continue;
-        const elevated = b.st === 'ramp' || b.st === 'rampUp' || b.st === 'pipe';
-        drawBall(ctx, b.x, y, elevated ? 1.35 : 1, s.bombard ? '#c06050' : '#9aa08a');
+        const elevated = b.st === 'ramp' || b.st === 'rampUp' || b.st === 'pipe' || b.st === 'ponte' || b.st === 'ronda' || b.st === 'torre';
+        drawBall(ctx, b.x, y, elevated ? 1.35 : 1, s.mael ? RAINBOW[(Math.floor(s.t * 6) + s.balls.indexOf(b)) % 8] : s.bombard ? '#c06050' : '#9aa08a');
       }
     }
     for (const tx of s.texts) {
@@ -1742,7 +2132,8 @@ export function createGame(canvas, hooks) {
     label(ctx, `PALLINE ${s.ballsLeft}`, SW - 14, 12, AMBER, 9, 'right');
     label(ctx, `${RANKS[Math.min(RANKS.length - 1, s.level - 1)]} - LIV ${s.level}`, 14, 28, '#a8b090', 7);
     const where = s.camY < -SH / 2 ? 'FORTEZZA' : 'VALLE';
-    if (s.bombard) label(ctx, 'BOMBARDAMENTO', SW - 14, 28, RED, 7, 'right');
+    if (s.mael) label(ctx, `MAELSTROM ${Math.ceil(s.mael.t)}`, SW - 14, 28, RAINBOW[Math.floor(s.t * 8) % 8], 7, 'right');
+    else if (s.bombard) label(ctx, 'BOMBARDAMENTO', SW - 14, 28, RED, 7, 'right');
     else if (s.multiball) label(ctx, 'CONTRATTACCO', SW - 14, 28, GOLD, 7, 'right');
     else label(ctx, where, SW - 14, 28, where === 'VALLE' ? OLIVE : KHAKI, 7, 'right');
     if (s.combo.n >= 2 && s.t - s.combo.t < 4) {
@@ -1785,6 +2176,6 @@ export function createGame(canvas, hooks) {
     stop: () => { loop.stop(); snd.stopAll(); touchFlip.forEach((t) => t.clear()); touchLaunch = new Set(); },
     destroy: () => { loop.stop(); snd.close(); input.destroy(); pointers.destroy(); },
     // solo per le prove automatiche (simulazioni del limite anti-cheat): nessun effetto sul server
-    _sim: { s, update, render },
+    _sim: { s, update, render, startMael },
   };
 }
