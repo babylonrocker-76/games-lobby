@@ -29,7 +29,7 @@ function serverBadge(server) {
 function renderBoard(ol, rows) {
   ol.replaceChildren();
   if (!rows.length) { ol.append(el('li', { class: 'empty', text: 'Nessun punteggio: sii il primo!' })); return; }
-  for (const r of rows.slice(0, 5)) {
+  for (const r of rows.slice(0, 3)) {
     const li = el('li', { class: r.username === me.user.username ? 'me' : '' },
       el('span', { class: 'r', text: `#${r.rank}` }),
       el('span', { class: 'n', text: r.username }),
@@ -134,6 +134,21 @@ function buildGroups(categories, list) {
 
 const groupFor = (game) => groups.get(game.category) || groups.get('altri') || $('games');
 
+// Testo breve sulla scheda; descrizione completa, comandi e caratteristiche in "PIU' INFO"
+function moreInfo(game) {
+  const more = el('details', { class: 'more' }, el('summary', { text: "PI\u00D9 INFO" }));
+  if (game.tagline) more.append(el('p', { class: 'tagline', text: game.genre ? `${game.genre} \u00B7 ${game.tagline}` : game.tagline }));
+  more.append(el('p', { class: 'desc', text: game.description }),
+    el('p', { class: 'controls', text: `COMANDI: ${game.controls}` }));
+  if (game.features?.length) {
+    const features = el('div', { class: 'badges' });
+    for (const f of game.features) features.append(el('span', { class: 'badge feature', text: f }));
+    more.append(features);
+  }
+  return more;
+}
+const summaryOf = (game) => game.summary || game.tagline || '';
+
 function buildSection(game) {
   if (isSoon(game) || game.status === 'external') return buildSoonSection(game);
   const locked = game.tier === 'premium' && !hasPremiumAccess();
@@ -147,9 +162,7 @@ function buildSection(game) {
   const badges = el('div', { class: 'badges' });
   const info = el('div', { class: 'game-info' },
     el('h3', { id: `title-${game.id}`, text: game.title }),
-    el('p', { class: 'tagline', text: game.tagline }),
-    el('p', { class: 'desc', text: game.description }),
-    el('p', { class: 'controls', text: `COMANDI: ${game.controls}` }),
+    el('p', { class: 'summary', text: summaryOf(game) }),
     badges,
   );
   if (locked) {
@@ -157,6 +170,7 @@ function buildSection(game) {
   } else {
     info.append(el('a', { class: 'play-btn', href: `/play/${encodeURIComponent(game.id)}`, text: '▶ GIOCA' }));
   }
+  info.append(moreInfo(game));
 
   const ol = el('ol');
   const pb = el('p', { class: 'pb' });
@@ -200,16 +214,11 @@ function buildSoonSection(game) {
     el('img', { src: game.image, alt: `Schermata di ${game.title}`, loading: 'lazy', decoding: 'async' }),
     el('span', { class: live ? 'soon-ribbon live' : 'soon-ribbon', text: live ? 'ONLINE' : 'COMING SOON' }));
 
-  const features = el('div', { class: 'badges' });
-  for (const f of game.features || []) features.append(el('span', { class: 'badge feature', text: f }));
-
   const info = el('div', { class: 'game-info' },
     el('h3', { id: `title-${game.id}`, text: game.title }),
-    el('p', { class: 'tagline', text: game.tagline }),
-    el('p', { class: 'desc', text: game.description }),
-    el('p', { class: 'controls', text: `COMANDI: ${game.controls}` }),
-    features,
+    el('p', { class: 'summary', text: summaryOf(game) }),
     launchButton(game),
+    moreInfo(game),
   );
 
   const badges = el('div', { class: 'badges' });
@@ -222,10 +231,6 @@ function buildSoonSection(game) {
         ? el('span', { class: 's', text: 'DISPONIBILE' })
         : open ? el('span', { class: 's soon-text', text: 'ANTEPRIMA' })
         : el('span', { class: 's soon-text', text: 'IN ARRIVO' }))),
-    el('p', { class: 'pb', text: live
-      ? 'Il gioco si apre in una nuova scheda, con il tuo accesso alla lobby.'
-      : open ? 'Anteprima riservata agli amministratori: si apre in una nuova scheda, con il tuo accesso alla lobby.'
-      : 'Il cabinato e\' in preparazione: presto potrai giocarci direttamente dalla lobby.' }),
     badges);
 
   section.append(art, info, board);
@@ -244,7 +249,6 @@ function updateSection(game, stats) {
   s.badges.replaceChildren(
     serverBadge(g.server),
     el('span', { class: 'badge' }, 'GIOCATORI ', el('b', { text: `${g.server.players}/${g.server.capacity}` })),
-    el('span', { class: 'badge' }, 'TICK ', el('b', { text: `${g.server.tickMs}ms` })),
     el('span', { class: 'badge' }, 'PARTITE ', el('b', { text: fmt(g.plays) })),
   );
   const best = me.bests[game.id];
