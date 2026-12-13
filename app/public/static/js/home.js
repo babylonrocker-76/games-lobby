@@ -139,7 +139,7 @@ if (new URLSearchParams(window.location.search).has('login')) openModal();
 const previews = [];
 
 function cabinet(game) {
-  const soon = game.status === 'coming-soon';
+  const soon = game.status === 'coming-soon' || game.preview === true;
   const screen = el('div', { class: 'cab-screen' });
   const mod = GAME_MODULES[game.id];
   if (!soon && mod?.drawPreview) {
