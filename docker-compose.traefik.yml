@@ -37,6 +37,8 @@ services:
       traefik.http.middlewares.lobby-auth-battlesim.forwardauth.trustForwardHeader: "false"
       traefik.http.middlewares.lobby-auth-ashgrove.forwardauth.address: http://games-lobby:8080/auth-check/ashgrove?redirect=1
       traefik.http.middlewares.lobby-auth-ashgrove.forwardauth.trustForwardHeader: "false"
+      traefik.http.middlewares.lobby-auth-battlesuit.forwardauth.address: http://games-lobby:8080/auth-check/battlesuit?redirect=1
+      traefik.http.middlewares.lobby-auth-battlesuit.forwardauth.trustForwardHeader: "false"
     networks:
       edge:
         aliases: [games-lobby]                  # nome con cui Traefik chiama /auth-check
@@ -45,7 +47,7 @@ services:
   app:
     environment:
       PUBLIC_ORIGIN: https://${LOBBY_DOMAIN:?imposta LOBBY_DOMAIN in .env}
-      # giochi sui sottodomini (li scrive install.sh con --with-shogun / --with-spacex / --with-continente / --with-labirinto / --with-battlesim / --with-ashgrove)
+      # giochi sui sottodomini (li scrive install.sh con --with-shogun / --with-spacex / --with-continente / --with-labirinto / --with-battlesim / --with-ashgrove / --with-battlesuit)
       GAME_PASS_DOMAIN: ${GAME_PASS_DOMAIN:-}
       SHOGUN_URL: ${SHOGUN_URL:-}
       DOMINIO_PROFONDO_URL: ${DOMINIO_PROFONDO_URL:-}
@@ -53,6 +55,7 @@ services:
       LABIRINTO_URL: ${LABIRINTO_URL:-}
       BATTLESIM_URL: ${BATTLESIM_URL:-}
       ASHGROVE_URL: ${ASHGROVE_URL:-}
+      BATTLESUIT_URL: ${BATTLESUIT_URL:-}
 
   # Portainer passa all'edge stack: qui resta definito ma non parte (profilo mai attivato).
   # I suoi dati (volume games-lobby_portainer-data) non vengono cancellati.

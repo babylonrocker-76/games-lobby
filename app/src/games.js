@@ -176,6 +176,25 @@ export const GAMES = Object.freeze({
     maxPointsPerSecond: 0,
     basePoints: 0,
   }),
+  // in anteprima ("coming soon"): per ora solo ADMIN, anche in /launch e /auth-check (canLaunch)
+  battlesuit: Object.freeze({
+    id: 'battlesuit',
+    title: 'BATTLESUIT',
+    tagline: 'Caduta orbitale',
+    description: "Sopravvivenza e costruzione in prima persona durante un'invasione aliena. Unico superstite di un trasporto abbattuto, esplori i rottami, raccogli parti e risorse, scegli una base e in officina assembli e ripari il tuo Telaio Corazzato pezzo per pezzo, tra slot, carico ed energia del reattore. Poi sali a bordo e affronti i droni dei Vael.",
+    controls: 'TASTIERA + MOUSE · WASD, Shift corri, E interagisci, F sali/scendi dal Telaio, B officina (solo desktop)',
+    features: ['1 GIOCATORE', 'PRIMA PERSONA', 'MECHA', 'OFFICINA E COSTRUZIONE', 'SOPRAVVIVENZA', 'ABILITA\''],
+    genre: 'MECHA SURVIVAL 3D',
+    image: '/static/img/games/battlesuit.jpg',
+    status: 'coming-soon',
+    preview: true,          // resta "COMING SOON" anche quando e' online (gli admin lo aprono in anteprima)
+    tier: 'admin',
+    color: '#ff8a3d',
+    server: 'GRIFONE-3 / EU-SOUTH',
+    capacity: 32,
+    maxPointsPerSecond: 0,
+    basePoints: 0,
+  }),
 });
 
 export const GAME_IDS = Object.keys(GAMES);
@@ -192,6 +211,7 @@ const EXTERNAL = {
   labirinto: { url: 'LABIRINTO_URL', pass: true },
   battlesim: { url: 'BATTLESIM_URL', pass: true },
   ashgrove: { url: 'ASHGROVE_URL', pass: true },
+  battlesuit: { url: 'BATTLESUIT_URL', pass: true },
 };
 const externalCfg = {};
 for (const [id, env] of Object.entries(EXTERNAL)) {
