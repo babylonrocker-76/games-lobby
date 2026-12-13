@@ -5,6 +5,7 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 const ICONS = {
   left: 'M6 12 L18 3 L18 21 Z',
   right: 'M18 12 L6 3 L6 21 Z',
+  up: 'M12 4 L21 17 L3 17 Z',
   down: 'M12 20 L3 7 L21 7 Z',
   drop: 'M12 15 L3 3 L21 3 Z M3 18 H21 V22 H3 Z',
   rotate: 'M12 4 A8 8 0 1 0 20 12 H17 A5 5 0 1 1 12 7 V10 L17 5.5 L12 1 Z',
@@ -30,7 +31,7 @@ export function mountTouchPad(container, buttons) {
   container.replaceChildren();
   if (!Array.isArray(buttons) || !buttons.length) return false;
   // due gruppi: a sinistra le direzioni, a destra le azioni (col telefono in orizzontale vanno ai lati)
-  const arrows = new Set(['left', 'right', 'down']);
+  const arrows = new Set(['left', 'right', 'up', 'down']);
   const hasActions = buttons.some((b) => !arrows.has(b.icon));
   const leftCount = Math.floor(buttons.length / 2);
   const groups = { l: document.createElement('div'), r: document.createElement('div') };
