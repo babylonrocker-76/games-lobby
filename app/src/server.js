@@ -17,10 +17,12 @@ import {
 import {
   securityHeaders, permissionsPolicy, noStore, globalLimiter, apiLimiter, loginLimiter,
   registerLimiter, scoreLimiter, adminLimiter, csrfProtection, issueCsrfToken, requireJson,
-  twofaLimiter, twofaSetupLimiter, chatLimiter, dmLimiter,
+  twofaLimiter, twofaSetupLimiter, chatLimiter, dmLimiter, forumLimiter,
 } from './security.js';
 import { listMessages, postMessage, deleteMessage, MAX_LEN as CHAT_MAX_LEN } from './chat.js';
 import { listConversations, readConversation, sendMessage, setBlocked } from './dm.js';
+import * as forum from './forum.js';
+import { SCHEMA as FORUM_SCHEMA } from './forum.js';
 import {
   initAuth, register, login, logout, requireAuthApi, requireAuthPage, optionalUser, verify2fa, checkPassword, logEvent,
 } from './auth.js';
@@ -56,7 +58,7 @@ async function retry(name, fn, attempts = 30) {
   }
 }
 await retry('redis', connectRedis);
-await retry('database', migrate);
+await retry('database', () => migrate(FORUM_SCHEMA));
 await initAuth();
 await warmUpCache();
 startServerMonitor();
@@ -112,8 +114,11 @@ app.use(session({
   },
 }));
 
-// body parser con limiti stretti
-app.use(express.json({ limit: '4kb', strict: true, type: 'application/json' }));
+// body parser con limiti stretti; il forum ha testi piu' lunghi (3000 caratteri) e un tetto un po' piu' alto,
+// comunque sotto il client_max_body_size di nginx (16k)
+const jsonSmall = express.json({ limit: '4kb', strict: true, type: 'application/json' });
+const jsonForum = express.json({ limit: '15kb', strict: true, type: 'application/json' });
+app.use((req, res, next) => (req.path.startsWith('/api/forum/') ? jsonForum : jsonSmall)(req, res, next));
 
 // ------------------------------- pagine -------------------------------------
 const sendPage = (file) => (_req, res) => {
@@ -123,6 +128,7 @@ const sendPage = (file) => (_req, res) => {
 
 app.get('/', sendPage('index.html'));
 app.get('/lobby', requireAuthPage, sendPage('lobby.html'));
+app.get('/forum', requireAuthPage, sendPage('forum.html'));
 
 // Controllo d'accesso per i giochi esterni, chiamato a ogni richiesta verso il gioco:
 //  - da nginx (auth_request, modalita' LAN): 204 = ok, 401 = non loggato, 403 = non autorizzato;
@@ -330,6 +336,80 @@ api.post('/chat/:id/delete', requireAuthApi, requireAdmin, adminLimiter, async (
   const removed = await deleteMessage(id.data);
   if (removed) await logEvent(req.user.id, 'chat_delete', req.ip);
   return res.json({ ok: removed });
+});
+
+// -------------------------------- forum -------------------------------------
+const forumSection = z.enum(forum.SECTION_IDS);
+const forumId = z.coerce.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
+const forumPage = z.union([z.literal('last'), z.coerce.number().int().min(1).max(10_000)]).catch(1);
+const forumNew = z.strictObject({ title: z.string().max(forum.TITLE_MAX * 4), body: z.string().max(forum.BODY_MAX * 4) });
+const forumReply = z.strictObject({ body: z.string().max(forum.BODY_MAX * 4) });
+const forumFlag = z.strictObject({ value: z.boolean() });
+const forumOut = (res, r) => (r.error ? res.status(r.status).json({ error: r.error }) : res.json(r));
+function forumParam(schema, value, res, what = 'Non trovato.') {
+  const p = schema.safeParse(value);
+  if (!p.success) { res.status(404).json({ error: what }); return null; }
+  return p.data;
+}
+
+api.get('/forum', requireAuthApi, async (_req, res) => res.json(await forum.overview()));
+api.get('/forum/latest', requireAuthApi, async (_req, res) => res.json({ threads: await forum.latest(5) }));
+
+api.get('/forum/s/:section', requireAuthApi, async (req, res) => {
+  const section = forumParam(forumSection, req.params.section, res, 'Sezione inesistente.');
+  if (!section) return undefined;
+  const page = forumPage.parse(req.query.page ?? 1);
+  return res.json(await forum.listThreads(req.user, section, page === 'last' ? 1 : page));
+});
+
+api.post('/forum/s/:section', requireAuthApi, forumLimiter, async (req, res) => {
+  const section = forumParam(forumSection, req.params.section, res, 'Sezione inesistente.');
+  if (!section) return undefined;
+  const parsed = forumNew.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Richiesta non valida.' });
+  return forumOut(res, await forum.createThread(req.user, section, parsed.data.title, parsed.data.body));
+});
+
+api.get('/forum/t/:id', requireAuthApi, async (req, res) => {
+  const id = forumParam(forumId, req.params.id, res, 'Discussione inesistente.');
+  if (!id) return undefined;
+  return forumOut(res, await forum.readThread(req.user, id, forumPage.parse(req.query.page ?? 1)));
+});
+
+api.post('/forum/t/:id', requireAuthApi, forumLimiter, async (req, res) => {
+  const id = forumParam(forumId, req.params.id, res, 'Discussione inesistente.');
+  if (!id) return undefined;
+  const parsed = forumReply.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Richiesta non valida.' });
+  return forumOut(res, await forum.reply(req.user, id, parsed.data.body));
+});
+
+api.post('/forum/t/:id/delete', requireAuthApi, forumLimiter, async (req, res) => {
+  const id = forumParam(forumId, req.params.id, res, 'Discussione inesistente.');
+  if (!id) return undefined;
+  const r = await forum.deleteThread(req.user, id);
+  if (r.byMod) await logEvent(req.user.id, 'forum_thread_delete', req.ip);
+  return forumOut(res, r);
+});
+
+for (const [action, flag] of [['pin', 'pinned'], ['lock', 'locked']]) {
+  api.post(`/forum/t/:id/${action}`, requireAuthApi, requireAdmin, adminLimiter, async (req, res) => {
+    const id = forumParam(forumId, req.params.id, res, 'Discussione inesistente.');
+    if (!id) return undefined;
+    const parsed = forumFlag.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Richiesta non valida.' });
+    const r = await forum.setFlag(id, flag, parsed.data.value);
+    if (!r.error) await logEvent(req.user.id, `forum_${action}_${parsed.data.value ? 'on' : 'off'}`, req.ip);
+    return forumOut(res, r);
+  });
+}
+
+api.post('/forum/p/:id/delete', requireAuthApi, forumLimiter, async (req, res) => {
+  const id = forumParam(forumId, req.params.id, res, 'Messaggio inesistente.');
+  if (!id) return undefined;
+  const r = await forum.deletePost(req.user, id);
+  if (r.byMod) await logEvent(req.user.id, 'forum_post_delete', req.ip);
+  return forumOut(res, r);
 });
 
 // --------------------------- messaggi privati -------------------------------

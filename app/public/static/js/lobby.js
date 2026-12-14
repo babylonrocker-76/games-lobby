@@ -3,6 +3,7 @@ import { api, el, toast, fmt, initCsrf } from './common.js';
 import { bindMusicToggle, pauseForGame } from './music.js?v=6';
 import { GAME_MODULES } from './games/index.js?v=10';
 import { initDm, openDm } from './dm.js?v=1';
+import { isNew as forumIsNew } from './forum-seen.js?v=1';
 
 const $ = (id) => document.getElementById(id);
 bindMusicToggle($('music-toggle'));
@@ -498,6 +499,28 @@ $('logout').addEventListener('click', async () => {
   try { const r = await api('/api/auth/logout', { method: 'POST' }); window.location.assign(r.redirect || '/'); } catch { window.location.assign('/'); }
 });
 
+// Dal forum: #messaggi apre i messaggi privati, #dm=<nome> la conversazione con quel giocatore
+function openFromHash() {
+  const h = decodeURIComponent(window.location.hash.slice(1));
+  if (h === 'messaggi') $('dm-toggle').click();
+  else if (/^dm=[A-Za-z0-9_]{3,20}$/.test(h)) { setFolded('chat', false); openDm(h.slice(3)); }
+  else return;
+  history.replaceState(null, '', '/lobby');
+}
+
+// FORUM in alto: quante delle ultime discussioni hanno novita' dall'ultima lettura
+async function refreshForumBadge() {
+  try {
+    const { threads } = await api('/api/forum/latest');
+    const n = threads.filter((t) => forumIsNew(t, me.user.username)).length;
+    const b = $('forum-badge');
+    b.hidden = n === 0;
+    b.textContent = n >= threads.length && n >= 5 ? `${n}+` : String(n);
+    $('forum-toggle').classList.toggle('has-unread', n > 0);
+    $('forum-toggle').title = n ? `Forum della sala: ${n} discussioni con novita'` : 'Forum della sala';
+  } catch { /* riprova al prossimo giro */ }
+}
+
 async function main() {
   await initCsrf();
   me = await api('/api/me');
@@ -538,6 +561,9 @@ async function main() {
   }
   initChat();
   initDm(me.user, ROLE_LABEL);
+  openFromHash();
+  refreshForumBadge();
+  setInterval(() => { if (!document.hidden) refreshForumBadge(); }, 60_000);
 
   const locked = new URLSearchParams(window.location.search).get('locked');
   if (locked) {

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>FORUM - NEON NIGHT ARCADE</title>
+  <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/css/arcade.css?v=16">
+  <link rel="stylesheet" href="/static/css/forum.css?v=1">
+  <script type="module" src="/static/js/forum.js?v=1"></script>
+</head>
+<body class="lobby forum">
+  <div class="crt" aria-hidden="true"></div>
+
+  <header class="lobby-header">
+    <h1 class="lobby-logo"><a href="/lobby" class="neon-pink">NEON NIGHT ARCADE</a></h1>
+    <div class="header-actions">
+      <div class="player-card">
+        <span class="avatar" id="avatar" aria-hidden="true">?</span>
+        <span id="player-name">PLAYER</span>
+        <span class="tier guest" id="player-tier">GUEST</span>
+      </div>
+      <a class="btn-icon" href="/lobby">&#9664; LOBBY</a>
+      <a class="btn-icon" href="/lobby#messaggi">&#9993; MESSAGGI</a>
+      <button id="logout" class="btn-ghost" type="button">LOGOUT</button>
+    </div>
+  </header>
+
+  <main class="lobby-main forum-main">
+    <h2 class="lobby-title neon-cyan">&#128240; FORUM DELLA SALA</h2>
+    <nav class="forum-crumbs" id="crumbs" aria-label="Percorso"></nav>
+    <div id="view" aria-live="polite"></div>
+  </main>
+
+  <footer class="footer">INSERT COIN TO CONTINUE &middot; NEON NIGHT ARCADE</footer>
+</body>
+</html>
