@@ -1,0 +1,118 @@
+/* ==========================================================================
+   FORUM DELLA SALA (usa variabili e componenti di arcade.css)
+   ========================================================================== */
+.forum-main { max-width: 1040px; }
+.forum-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; margin: 0 0 1.2rem; font-size: .65rem; letter-spacing: .12em; }
+.forum-crumbs a { color: var(--cyan); text-decoration: none; }
+.forum-crumbs a:hover, .forum-crumbs a:focus-visible { text-decoration: underline; outline: none; }
+.forum-crumbs .sep { color: var(--muted); }
+.forum-crumbs [aria-current] { color: var(--text); overflow-wrap: anywhere; }
+
+.f-empty { color: var(--muted); font-size: .68rem; font-weight: 400; text-align: center; padding: 1.4rem .6rem; line-height: 1.7; list-style: none; }
+.f-empty a { color: var(--cyan); }
+.f-note { color: var(--muted); font-size: .65rem; font-weight: 400; line-height: 1.6; padding: .7rem .9rem; border: 1px dashed #3a0f7a; border-radius: 8px; margin: 0 0 1rem; }
+
+.f-panel { margin: 0 0 2rem; padding: 1rem 1.2rem; border-radius: 12px; border: 2px solid rgba(255,225,0,.55); background: rgba(255,225,0,.04); box-shadow: 0 0 18px rgba(255,225,0,.15); }
+.f-panel-title { margin: 0 0 .8rem; font-family: var(--display); font-weight: 900; font-size: 1rem; letter-spacing: .2em; color: var(--yellow); text-shadow: 0 0 10px var(--yellow); }
+
+.f-group { --cc: var(--cyan); margin: 0 0 2rem; }
+.f-group .cat-head { margin-bottom: .8rem; }
+.f-sections, .f-threads, .f-posts { list-style: none; margin: 0; padding: 0; display: grid; gap: .55rem; }
+
+/* riga di una sezione */
+.f-section {
+  --sc: var(--cyan);
+  display: grid; grid-template-columns: minmax(0, 1.4fr) auto minmax(0, 1fr); align-items: center; gap: .6rem 1.2rem;
+  padding: .8rem 1rem; border-radius: 10px; text-decoration: none; color: var(--text);
+  background: rgba(0,0,0,.35); border: 1px solid #3a0f7a; border-left: 4px solid var(--sc);
+}
+.f-section:hover, .f-section:focus-visible { border-color: var(--sc); box-shadow: 0 0 12px color-mix(in srgb, var(--sc) 40%, transparent); outline: none; }
+.f-sec-main h3 { margin: 0; font-family: var(--display); font-size: .85rem; letter-spacing: .15em; color: var(--sc); display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.f-sec-main p { margin: .3rem 0 0; font-size: .6rem; color: var(--muted); font-weight: 400; }
+.f-tag { font-size: .45rem; letter-spacing: .1em; padding: .15rem .35rem; border-radius: 3px; border: 1px solid var(--yellow); color: var(--yellow); font-family: var(--font); }
+.f-sec-nums { display: flex; flex-direction: column; gap: .2rem; font-size: .52rem; color: var(--muted); letter-spacing: .1em; text-align: right; white-space: nowrap; }
+.f-sec-nums b { color: var(--text); font-size: .7rem; }
+.f-sec-last { display: flex; flex-direction: column; gap: .2rem; min-width: 0; font-size: .62rem; }
+.f-last-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.f-last-meta { color: var(--muted); font-weight: 400; font-size: .55rem; }
+.f-new { align-self: flex-start; font-size: .45rem; letter-spacing: .1em; padding: .15rem .35rem; border-radius: 3px; background: var(--pink); color: #fff; box-shadow: 0 0 8px var(--pink); }
+
+/* riga di una discussione */
+.f-thread {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "title stats" "meta stats"; gap: .25rem 1rem; align-items: center;
+  padding: .75rem 1rem; border-radius: 10px; text-decoration: none; color: var(--text); background: rgba(0,0,0,.35); border: 1px solid #3a0f7a;
+}
+.f-thread:hover, .f-thread:focus-visible { border-color: var(--cyan); box-shadow: 0 0 10px rgba(0,240,255,.3); outline: none; }
+.f-thread.pinned { border-color: rgba(255,225,0,.6); background: rgba(255,225,0,.05); }
+.f-thread.has-new .f-t-text { color: var(--yellow); }
+.f-t-title { grid-area: title; display: flex; align-items: center; gap: .45rem; min-width: 0; font-size: .78rem; }
+.f-t-text { overflow-wrap: anywhere; }
+.f-ico { font-size: .8rem; }
+.f-new { flex: none; }
+.f-t-meta { grid-area: meta; font-size: .56rem; color: var(--muted); font-weight: 400; }
+.f-t-sec { color: var(--cyan); font-weight: 700; }
+.f-t-stats { grid-area: stats; display: flex; flex-direction: column; align-items: flex-end; gap: .2rem; font-size: .52rem; color: var(--muted); white-space: nowrap; }
+.f-t-stats b { color: var(--text); font-size: .7rem; }
+
+/* intestazione di sezione e di discussione */
+.f-sec-head { --sc: var(--cyan); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .8rem 1rem; margin: 0 0 1rem; padding: 0 0 .8rem; border-bottom: 2px solid var(--sc); box-shadow: 0 8px 12px -10px var(--sc); }
+.f-sec-head h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: clamp(1rem, 3vw, 1.4rem); letter-spacing: .2em; color: var(--sc); text-shadow: 0 0 12px var(--sc); }
+.f-sec-head p { margin: .3rem 0 0; font-size: .6rem; color: var(--muted); font-weight: 400; }
+.f-sec-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.f-thread-head { margin: 0 0 1rem; }
+.f-thread-head h2 { margin: 0 0 .6rem; font-family: var(--display); font-weight: 900; font-size: clamp(.95rem, 2.6vw, 1.3rem); letter-spacing: .08em; color: var(--cyan); text-shadow: 0 0 10px rgba(0,240,255,.6); overflow-wrap: anywhere; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.f-tools { display: flex; flex-wrap: wrap; gap: .5rem; }
+
+.f-btn { min-height: 36px; padding: .4rem .75rem; border-radius: 6px; border: 1px solid var(--cyan); background: rgba(0,0,0,.35); color: var(--cyan); font-size: .58rem; letter-spacing: .1em; text-decoration: none; display: inline-flex; align-items: center; }
+.f-btn:hover, .f-btn:focus-visible { background: rgba(0,240,255,.15); outline: none; }
+.f-btn.danger { border-color: var(--red); color: var(--red); }
+.f-btn.danger:hover, .f-btn.danger.armed { background: var(--red); color: #fff; }
+.f-btn.small { min-height: 28px; padding: .2rem .5rem; font-size: .52rem; }
+.f-btn:disabled { opacity: .5; cursor: wait; }
+.f-new-btn { min-height: 36px; }
+
+/* messaggi */
+.f-post { padding: .8rem 1rem; border-radius: 10px; background: rgba(0,0,0,.4); border: 1px solid #3a0f7a; scroll-margin-top: 6rem; }
+.f-post.first { border-color: rgba(0,240,255,.5); }
+.f-post.mine { border-left: 3px solid var(--pink); }
+.f-post.deleted { opacity: .6; }
+.f-post-head { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .7rem; margin: 0 0 .55rem; font-size: .66rem; }
+.f-post-head time, .f-post-n { font-size: .55rem; color: var(--muted); font-weight: 400; }
+.f-post-head .f-btn { margin-left: auto; }
+.f-author { display: inline-flex; align-items: center; gap: .45rem; }
+.f-author .tier { font-size: .45rem; padding: .15rem .35rem; }
+.f-who { color: var(--cyan); text-decoration: underline dotted; text-underline-offset: 3px; }
+a.f-who:hover, a.f-who:focus-visible { color: var(--pink); outline: none; }
+.f-who.me { color: var(--yellow); text-decoration: none; }
+.f-who.gone { color: var(--muted); text-decoration: none; font-style: italic; }
+.f-body { font-weight: 400; font-size: .75rem; line-height: 1.65; letter-spacing: .03em; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.f-body.gone { font-style: italic; color: var(--muted); }
+
+/* moduli */
+.f-form { display: grid; gap: .6rem; margin: 0 0 1.2rem; padding: 1rem; border-radius: 10px; border: 2px solid rgba(255,43,214,.5); background: rgba(255,43,214,.05); }
+.f-form h3 { margin: 0; font-size: .65rem; letter-spacing: .15em; color: var(--pink); }
+.f-reply { margin-top: 1.2rem; }
+.f-form input, .f-form textarea { width: 100%; padding: .65rem .8rem; border-radius: 6px; border: 1px solid #3a0f7a; background: rgba(0,0,0,.5); color: var(--text); font: inherit; font-weight: 400; letter-spacing: .03em; }
+.f-form textarea { resize: vertical; min-height: 7rem; line-height: 1.55; }
+.f-form input:focus, .f-form textarea:focus { outline: 2px solid var(--pink); outline-offset: 1px; }
+.f-form-foot { display: flex; justify-content: flex-end; align-items: center; gap: .8rem; }
+
+/* pagine */
+.f-pager { display: flex; flex-wrap: wrap; justify-content: center; gap: .35rem; margin: 1rem 0; }
+.f-pg { min-width: 36px; min-height: 36px; display: inline-grid; place-items: center; padding: 0 .5rem; border-radius: 6px; border: 1px solid #3a0f7a; color: var(--cyan); text-decoration: none; font-size: .62rem; }
+.f-pg.cur { border-color: var(--pink); color: var(--pink); box-shadow: 0 0 8px rgba(255,43,214,.4); }
+.f-pg.off { opacity: .35; }
+a.f-pg:hover, a.f-pg:focus-visible { border-color: var(--cyan); outline: none; }
+
+@media (max-width: 700px) {
+  .forum .lobby-header { position: relative; }
+  .forum-main { padding-top: 1rem; }
+  .f-panel { padding: .9rem .8rem; }
+  .f-section { grid-template-columns: minmax(0, 1fr) auto; padding: .7rem .8rem; }
+  .f-sec-last { grid-column: 1 / -1; }
+  .f-thread { grid-template-columns: 1fr; grid-template-areas: "title" "meta" "stats"; padding: .7rem .8rem; }
+  .f-t-stats { flex-direction: row; justify-content: space-between; align-items: center; }
+  .f-post { padding: .7rem .75rem; }
+  .f-form input, .f-form textarea { font-size: 16px; } /* niente zoom automatico su iOS */
+  .f-sec-actions, .f-sec-actions > * { flex: 1 1 auto; justify-content: center; }
+}

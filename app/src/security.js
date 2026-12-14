@@ -51,9 +51,10 @@ export function noStore(_req, res, next) {
 // ---------------------------------------------------------------------------
 // Rate limiting applicativo (secondo livello dopo nginx), condiviso via Redis
 // ---------------------------------------------------------------------------
-function makeLimiter({ prefix, windowMs, limit, keyGenerator, skipSuccessfulRequests = false }) {
+function makeLimiter({ prefix, windowMs, limit, keyGenerator, skipSuccessfulRequests = false, skip }) {
   return rateLimit({
     windowMs,
+    ...(skip ? { skip } : {}),
     limit,
     standardHeaders: 'draft-8',
     legacyHeaders: false,
@@ -98,6 +99,14 @@ export const chatLimiter = makeLimiter({
 // conversazioni nuove in dm.js); blocca/sblocca e' raro, va sotto lo stesso limite
 export const dmLimiter = makeLimiter({
   prefix: 'dm', windowMs: 60_000, limit: 20,
+  keyGenerator: (req) => `u${req.session?.userId ?? ipKeyGenerator(req.ip)}`,
+});
+
+// Forum: al massimo 10 scritture al minuto per utente (piu' pausa minima e tetto alle
+// discussioni nuove in forum.js). Gli amministratori ne sono esenti, per moderare in fretta.
+export const forumLimiter = makeLimiter({
+  prefix: 'forum', windowMs: 60_000, limit: 10,
+  skip: (req) => req.user?.isAdmin === true,
   keyGenerator: (req) => `u${req.session?.userId ?? ipKeyGenerator(req.ip)}`,
 });
 

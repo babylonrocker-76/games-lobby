@@ -35,7 +35,9 @@ confirm() {  # confirm TESTO  (salta con --yes)
   printf '%s\nScrivi SI per continuare: ' "$1"; read -r a; [ "$a" = SI ] || die "annullato"
 }
 psql_live() { docker exec -i -u postgres "$1" sh -c 'psql -X -q -t -A -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'; }
-counts_sql="SELECT 'users='||(SELECT count(*) FROM users)||' scores='||(SELECT count(*) FROM scores)||' auth_events='||(SELECT count(*) FROM auth_events);"
+# le tabelle del forum possono mancare (lobby non ancora aggiornata): contate solo se esistono
+fcount() { echo "(CASE WHEN to_regclass('$1') IS NULL THEN 0 ELSE (xpath('/row/c/text()', query_to_xml('SELECT count(*) AS c FROM $1', false, true, '')))[1]::text::bigint END)"; }
+counts_sql="SELECT 'users='||(SELECT count(*) FROM users)||' scores='||(SELECT count(*) FROM scores)||' auth_events='||(SELECT count(*) FROM auth_events)||' forum_threads='||$(fcount forum_threads)||' forum_posts='||$(fcount forum_posts);"
 
 CMD="${1:-}"; shift || true
 YES=0; ARGS=()

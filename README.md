@@ -192,6 +192,16 @@ Protezioni: stesso limite di 280 caratteri e stessa pulizia del testo della chat
 
 Nella SALA MACCHINE l'admin vede anche **GIOCATORI ONLINE**: chi e' in lobby o sta giocando, con ruolo, gioco in corso e ultimo segnale. Usa la stessa presenza delle statistiche: lobby negli ultimi 2 minuti, giochi interni con heartbeat negli ultimi 90 secondi, giochi esterni (Shogun) con una richiesta negli ultimi 10 minuti.
 
+## Forum della sala
+
+In alto nella lobby, accanto a **✉ MESSAGGI**, c'e' il pulsante **📰 FORUM** (pagina `/forum`). Il numero sul pulsante dice quante delle ultime discussioni hanno messaggi nuovi da quando le hai lette (il "gia' letto" resta nel browser).
+
+- **Sezioni**: *LA SALA* con BAR DELLA SALA (chiacchiere libere), ANNUNCI (aprono discussioni solo gli admin, rispondono tutti) e IDEE E SEGNALAZIONI; poi una sezione per ogni gioco del catalogo, raggruppate per tipologia come nella lobby. Un gioco nuovo in `games.js` ha subito la sua sezione.
+- **Discussioni e risposte**, 20 per pagina, con badge del ruolo (ADMIN, PREMIUM, GUEST), segno **NUOVO**, discussioni fissate in alto (📌) e chiuse (🔒). Toccando il nome di un autore si apre la conversazione privata con lui nella lobby.
+- **Moderazione**: gli admin fissano in alto, chiudono/riaprono ed eliminano discussioni e singoli messaggi (restano come "eliminato da un moderatore"); ogni azione finisce in `auth_events` (`forum_pin_on`, `forum_lock_on`, `forum_thread_delete`, `forum_post_delete`...). Chi scrive puo' eliminare i propri messaggi e la propria discussione finche' non ha risposte. I pulsanti di eliminazione chiedono un secondo tocco di conferma.
+- **Protezioni**: titolo 4-80 caratteri, messaggio fino a 3000 caratteri (gli a capo restano, tutto il resto ripulito come la chat e mostrato sempre come testo, mai HTML); un messaggio ogni 15 secondi, 10 scritture al minuto e 5 discussioni nuove all'ora per utente (gli admin ne sono esenti); stessa protezione CSRF e 2FA obbligatoria della lobby.
+- **Dati**: tabelle `forum_threads` e `forum_posts` in PostgreSQL, create da sole all'avvio. Stanno nel `postgres.dump` del backup notturno e la prova di ripristino ne confronta le righe.
+
 ## Monitoring (Grafana dell'edge stack)
 
 Con il modulo di monitoring dell'[edge stack](https://github.com/babylonrocker-76/edge-stack) attivo
@@ -232,7 +242,7 @@ volumi e, tramite **`scripts/backup-hook.sh`** di questo repo, i dati della lobb
 
 | File nel backup | Contenuto |
 |---|---|
-| `postgres.dump` | `pg_dump -Fc` del database `arcade`: utenti (hash argon2id), 2FA, punteggi, eventi di accesso |
+| `postgres.dump` | `pg_dump -Fc` del database `arcade`: utenti (hash argon2id), 2FA, punteggi, eventi di accesso, forum |
 | `postgres-globals.sql` | ruoli `arcade` e `metrics` con le password cifrate (SCRAM) |
 | `redis.rdb` | snapshot `BGSAVE` di Redis: sessioni, chat della sala, messaggi privati, cache |
 | `info.txt` | data, immagini, numero di righe per tabella (la prova di ripristino le confronta) |
@@ -381,3 +391,4 @@ app/
 | `chat:messages`, `chat:cooldown:<id>` | ultimi 100 messaggi della chat, pausa anti-spam per utente |
 | `dm:conv:<a>:<b>`, `dm:inbox:<id>`, `dm:unread:<id>`, `dm:blocked:<id>` | messaggi privati (TTL 30 giorni), elenco conversazioni, non letti, giocatori bloccati |
 | `dm:cooldown:<id>`, `dm:newconv:<id>`, `cache:uid:<nome>` | anti-spam dei privati, cache username → id |
+| `forum:cooldown:<id>`, `forum:newthreads:<id>` | anti-spam del forum (pausa tra messaggi, discussioni nuove in un'ora); i contenuti del forum stanno in PostgreSQL |

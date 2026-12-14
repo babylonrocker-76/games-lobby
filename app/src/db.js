@@ -49,12 +49,14 @@ CREATE TABLE IF NOT EXISTS auth_events (
 CREATE INDEX IF NOT EXISTS auth_events_user_idx ON auth_events (user_id, created_at DESC);
 `;
 
-export async function migrate() {
+// extra: schemi dei moduli (es. forum.js), applicati sotto lo stesso lock
+export async function migrate(...extra) {
   // lock advisory: sicuro anche con piu' repliche dell'app
   const client = await pool.connect();
   try {
     await client.query('SELECT pg_advisory_lock(4242)');
     await client.query(SCHEMA);
+    for (const sql of extra) await client.query(sql);
   } finally {
     await client.query('SELECT pg_advisory_unlock(4242)').catch(() => {});
     client.release();
