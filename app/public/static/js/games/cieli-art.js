@@ -1,4 +1,4 @@
-// CIELI DI FUOCO - grafica: aerei delle quattro fazioni, nemici, carri, navi, boss e terreni.
+// ASSO DEI CIELI - grafica: aerei delle quattro fazioni, nemici, carri, navi, boss e terreni.
 // Tutto disegnato con il canvas (nessuna immagine esterna, sagome originali ispirate agli aerei
 // della seconda guerra mondiale). Gli sprite che si ripetono vengono disegnati una volta sola in una
 // cache, con la loro versione bianca (lampo quando vengono colpiti) e la loro ombra.

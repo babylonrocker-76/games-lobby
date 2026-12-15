@@ -5,7 +5,7 @@ import * as armataStellare from './armata-stellare.js?v=3';
 import * as neonStack from './neon-stack.js';
 import * as voidSiege from './void-siege.js';
 import * as fronteDiFuoco from './fronte-di-fuoco.js?v=2';
-import * as cieliDiFuoco from './cieli-di-fuoco.js?v=1';
+import * as cieliDiFuoco from './cieli-di-fuoco.js?v=2';
 
 export const GAME_MODULES = Object.freeze({
   'star-catcher': starCatcher,
