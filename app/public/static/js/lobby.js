@@ -1,7 +1,7 @@
 import { initSecurityPanel } from './security-panel.js';
 import { api, el, toast, fmt, initCsrf } from './common.js';
 import { bindMusicToggle, pauseForGame } from './music.js?v=6';
-import { GAME_MODULES } from './games/index.js?v=11';
+import { GAME_MODULES } from './games/index.js?v=12';
 import { initDm, openDm } from './dm.js?v=1';
 import { isNew as forumIsNew } from './forum-seen.js?v=1';
 
@@ -184,9 +184,24 @@ function buildSection(game) {
   groupFor(game).append(section);
 
   const mod = GAME_MODULES[game.id];
-  if (mod?.drawPreview) previews.push({ ctx: canvas.getContext('2d'), w: canvas.width, h: canvas.height, draw: mod.drawPreview });
+  if (mod?.drawPreview) {
+    const preview = { ctx: canvas.getContext('2d'), w: canvas.width, h: canvas.height, draw: mod.drawPreview };
+    previews.push(preview);
+    if (mod.PREVIEW_HD) fitPreview(canvas, preview);
+  }
 
   sections.set(game.id, { badges, ol, pb });
+}
+
+// Locandine ad alta definizione: il canvas segue la dimensione reale della scheda (e la densita' dello schermo)
+function fitPreview(canvas, preview) {
+  new ResizeObserver(([entry]) => {
+    const { width, height } = entry.contentRect;
+    if (!width || !height) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr);
+    preview.w = canvas.width; preview.h = canvas.height;
+  }).observe(canvas);
 }
 
 // Pulsante della scheda: gioco esterno avviabile (porta dedicata del proxy) o in arrivo

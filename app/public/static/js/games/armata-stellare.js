@@ -9,6 +9,7 @@
 // scudo ricaricato, pallina extra accesa dalla combo x4, tiro d'asso, moltiplicatore fino a x5.
 import { createLoop, Input, glow, noGlow, bindPointers, buzz } from './engine.js';
 import { createPinballAudio } from './pinball-audio.js?v=1';
+import { POSTER_H, seeded, cachedLayer, fitFont, drawLogo, drawPlate, drawCabinet, cabinetLayout, scanlines, vignette, throttled } from './pinball-poster.js?v=1';
 
 export const SIZE = Object.freeze({ w: 450, h: 800 });
 // pulsantiera touch sotto lo schermo (play.js): ogni tasto simula un tasto della tastiera
@@ -437,89 +438,228 @@ function drawRebel(ctx, x, y, sc, t) {
   ctx.restore();
 }
 
-// locandina orizzontale per le schede della lobby e i cabinati della sala
+// ------------------------------ locandina -----------------------------------------
+// locandina orizzontale per le schede della lobby e i cabinati della sala:
+// la corazzata ORDA NERA attaccata dalla squadriglia ribelle e, a destra, il cabinato del flipper
+function paintSpace(g, W, H) {
+  const r = seeded(7);
+  const sky = g.createLinearGradient(0, 0, W, H);
+  sky.addColorStop(0, '#0a0420'); sky.addColorStop(0.5, '#05021a'); sky.addColorStop(1, '#0c0314');
+  g.fillStyle = sky; g.fillRect(0, 0, W, H);
+  // nebulosa: tante nuvole morbide lungo una fascia diagonale
+  g.globalCompositeOperation = 'lighter';
+  const cols = ['200,107,255', '255,51,140', '61,184,255', '255,138,0'];
+  for (let i = 0; i < 70; i++) {
+    const p = r();
+    const x = p * W * 1.1 - W * 0.05 + (r() - 0.5) * 60; const y = H * (0.95 - p * 0.85) + (r() - 0.5) * 70;
+    const rad = 18 + r() * 55; const c = cols[i % 7 === 0 ? 3 : Math.floor(r() * 3)];
+    const n = g.createRadialGradient(x, y, 0, x, y, rad);
+    n.addColorStop(0, `rgba(${c},${0.05 + r() * 0.08})`); n.addColorStop(1, `rgba(${c},0)`);
+    g.fillStyle = n; g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+  }
+  g.globalCompositeOperation = 'source-over';
+  // polvere scura che taglia la nebulosa
+  for (let i = 0; i < 18; i++) {
+    const p = r(); const x = p * W; const y = H * (0.9 - p * 0.8) + (r() - 0.5) * 30; const rad = 10 + r() * 26;
+    const n = g.createRadialGradient(x, y, 0, x, y, rad);
+    n.addColorStop(0, 'rgba(3,1,12,0.45)'); n.addColorStop(1, 'rgba(3,1,12,0)');
+    g.fillStyle = n; g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+  }
+  // stelle fisse, alcune con le punte
+  for (let i = 0; i < 320; i++) {
+    const x = r() * W; const y = r() * H; const z = r();
+    g.fillStyle = z > 0.9 ? '#ffffff' : z > 0.6 ? '#bfe4ff' : '#8f86c8';
+    g.globalAlpha = 0.25 + z * 0.65;
+    const s = z > 0.97 ? 0.9 : 0.45;
+    g.fillRect(x, y, s, s);
+    if (z > 0.985) {
+      g.globalAlpha = 0.5; g.fillRect(x - 3, y + 0.2, 6.9, 0.35); g.fillRect(x + 0.2, y - 3, 0.35, 6.9);
+    }
+  }
+  g.globalAlpha = 1;
+  // gigante gassoso con anelli in basso a sinistra
+  const px = W * 0.06; const py = H * 0.98; const pr = 78;
+  planetRing(g, px, py, pr, true);
+  g.save(); g.beginPath(); g.arc(px, py, pr, 0, TAU); g.clip();
+  const pl = g.createRadialGradient(px + pr * 0.35, py - pr * 0.45, pr * 0.05, px, py, pr);
+  pl.addColorStop(0, '#ffd9a0'); pl.addColorStop(0.35, '#e07a32'); pl.addColorStop(0.75, '#7a2a12'); pl.addColorStop(1, '#2a0b05');
+  g.fillStyle = pl; g.fillRect(px - pr, py - pr, pr * 2, pr * 2);
+  for (let i = 0; i < 14; i++) {
+    const by = py - pr + (i / 14) * pr * 2 + (r() - 0.5) * 4;
+    g.fillStyle = i % 2 ? 'rgba(255,220,170,0.12)' : 'rgba(80,20,10,0.18)';
+    g.beginPath(); g.ellipse(px, by, pr * 1.2, 2 + r() * 4, -0.18, 0, TAU); g.fill();
+  }
+  const sh = g.createRadialGradient(px + pr * 0.5, py - pr * 0.6, pr * 0.4, px + pr * 0.1, py - pr * 0.1, pr * 1.25);
+  sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(4,1,10,0.85)');
+  g.fillStyle = sh; g.fillRect(px - pr, py - pr, pr * 2, pr * 2);
+  g.restore();
+  g.save(); glow(g, '#ffb070', 10); g.strokeStyle = 'rgba(255,190,130,0.55)'; g.lineWidth = 1.2;
+  g.beginPath(); g.arc(px, py, pr, -Math.PI * 0.62, -Math.PI * 0.02); g.stroke(); noGlow(g); g.restore();
+  planetRing(g, px, py, pr, false);
+  // velo scuro sotto al titolo
+  const veil = g.createLinearGradient(0, 120, 0, H);
+  veil.addColorStop(0, 'rgba(3,1,12,0)'); veil.addColorStop(0.5, 'rgba(3,1,12,0.5)'); veil.addColorStop(1, 'rgba(3,1,12,0.7)');
+  g.fillStyle = veil; g.fillRect(0, 120, W, H - 120);
+}
+// anelli del pianeta: meta' dietro e meta' davanti
+function planetRing(g, px, py, pr, back) {
+  g.save();
+  g.translate(px, py); g.rotate(-0.2);
+  g.beginPath(); g.rect(-pr * 2, back ? -pr : 0, pr * 4, pr); g.clip();
+  for (const [rr, a, wd] of [[1.55, 0.35, 5], [1.75, 0.22, 3], [1.95, 0.15, 2]]) {
+    g.strokeStyle = `rgba(255,200,150,${a})`; g.lineWidth = wd;
+    g.beginPath(); g.ellipse(0, 0, pr * rr, pr * rr * 0.2, 0, 0, TAU); g.stroke();
+  }
+  g.restore();
+}
+
+// la corazzata ORDA NERA di profilo, con la prua verso sinistra
+function drawDreadnought(ctx, x, y, sc, t, hits = true) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(sc, sc);
+  // motori
+  const fl = 0.75 + 0.25 * Math.sin(t * 30);
+  for (const ey of [-6, 2, 10]) {
+    const eg = ctx.createRadialGradient(178, ey, 0, 178, ey, 16 * fl);
+    eg.addColorStop(0, 'rgba(220,245,255,0.95)'); eg.addColorStop(0.3, 'rgba(61,184,255,0.7)'); eg.addColorStop(1, 'rgba(61,184,255,0)');
+    ctx.fillStyle = eg; ctx.beginPath(); ctx.ellipse(186, ey, 22 * fl, 7, 0, 0, TAU); ctx.fill();
+  }
+  // scafo
+  const hull = ctx.createLinearGradient(0, -22, 0, 20);
+  hull.addColorStop(0, '#7b809a'); hull.addColorStop(0.35, '#3a3d52'); hull.addColorStop(0.6, '#1c1d2b'); hull.addColorStop(1, '#08080f');
+  ctx.fillStyle = hull;
+  ctx.beginPath();
+  ctx.moveTo(0, 2); ctx.lineTo(40, -6); ctx.lineTo(110, -14); ctx.lineTo(118, -22); ctx.lineTo(150, -22); ctx.lineTo(158, -14);
+  ctx.lineTo(176, -12); ctx.lineTo(180, 16); ctx.lineTo(120, 18); ctx.lineTo(60, 12); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(200,210,255,0.35)'; ctx.lineWidth = 0.6; ctx.stroke();
+  // ponte di comando
+  ctx.fillStyle = '#2c2f42';
+  ctx.beginPath(); ctx.moveTo(124, -22); ctx.lineTo(128, -34); ctx.lineTo(146, -34); ctx.lineTo(150, -22); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#4a4e66'; ctx.fillRect(130, -38, 12, 4); ctx.fillRect(135, -46, 2, 8);
+  // piastre dello scafo
+  ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 0.5;
+  for (let px = 30; px < 176; px += 13) { ctx.beginPath(); ctx.moveTo(px, -6 - px * 0.06); ctx.lineTo(px - 4, 14); ctx.stroke(); }
+  ctx.beginPath(); ctx.moveTo(20, 3); ctx.lineTo(176, 0); ctx.stroke();
+  // luci dei ponti
+  for (let i = 0; i < 26; i++) {
+    const lx = 26 + i * 5.8; const ly = -3 - (lx > 110 ? 7 : lx * 0.05) + (i % 3) * 5;
+    const on = Math.sin(t * 1.5 + i * 2.3) > -0.3;
+    ctx.fillStyle = on ? (i % 5 === 0 ? '#ffd9a0' : '#ff6a5a') : '#3a1418';
+    ctx.fillRect(lx, ly, 1.6, 0.9);
+  }
+  for (let i = 0; i < 4; i++) { ctx.fillStyle = Math.sin(t * 2 + i) > 0 ? '#9fe0ff' : '#2a4a5a'; ctx.fillRect(129 + i * 4, -31, 2.2, 1.4); }
+  // torrette
+  for (const tx of [56, 84, 100]) {
+    ctx.fillStyle = '#4a4e66'; ctx.beginPath(); ctx.arc(tx, -6 - tx * 0.04, 3.2, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = '#2a2c3c'; ctx.fillRect(tx - 9, -9 - tx * 0.04, 8, 1.4);
+  }
+  // occhio rosso a prua
+  ctx.save(); glow(ctx, RED, 8); ctx.fillStyle = RED;
+  ctx.beginPath(); ctx.arc(14, 2, 1.8 + Math.sin(t * 6) * 0.4, 0, TAU); ctx.fill(); noGlow(ctx); ctx.restore();
+  // colpi a segno sullo scafo
+  if (hits) {
+    for (let k = 0; k < 3; k++) {
+      const ph = (t * 0.8 + k * 0.33) % 1;
+      if (ph > 0.3) continue;
+      const hx = 50 + k * 42; const hy = 8 + (k % 2) * 4; const rr = 4 + ph * 22;
+      const eg = ctx.createRadialGradient(hx, hy, 0, hx, hy, rr);
+      eg.addColorStop(0, `rgba(255,250,220,${1 - ph * 3})`); eg.addColorStop(0.35, `rgba(255,150,40,${0.9 - ph * 3})`); eg.addColorStop(1, 'rgba(255,60,20,0)');
+      ctx.fillStyle = eg; ctx.beginPath(); ctx.arc(hx, hy, rr, 0, TAU); ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+// vetro dipinto della testata
+function drawBackglass(g, w, h, t) {
+  const sky = g.createLinearGradient(0, 0, 0, h);
+  sky.addColorStop(0, '#1a0638'); sky.addColorStop(0.6, '#3a0a3a'); sky.addColorStop(1, '#ff5e00');
+  g.fillStyle = sky; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(255,255,255,${0.3 + (i % 5) * 0.12})`; g.fillRect((i * 37.7) % w, (i * 19.3) % (h * 0.7), 0.6, 0.6); }
+  // pianeta all'orizzonte
+  const pg = g.createRadialGradient(w / 2, h * 1.9, h * 0.6, w / 2, h * 1.9, h * 1.15);
+  pg.addColorStop(0, '#ffcf8a'); pg.addColorStop(0.8, '#c4561a'); pg.addColorStop(1, 'rgba(196,86,26,0)');
+  g.fillStyle = pg; g.fillRect(0, 0, w, h);
+  drawDreadnought(g, w * 0.2, h * 0.4, w / 260, t, false);
+  for (let k = 0; k < 3; k++) drawRebel(g, w * (0.12 + k * 0.1), h * (0.62 + (k % 2) * 0.1), w / 460, t);
+  g.save();
+  const logo = 'ARMATA STELLARE';
+  const ls = fitFont(g, logo, w * 0.92, h * 0.16);
+  g.textAlign = 'center'; g.textBaseline = 'top';
+  g.fillStyle = '#2a0c00'; g.fillText(logo, w / 2 + 1, h * 0.07 + 1);
+  glow(g, ORANGE, 6);
+  const gr = g.createLinearGradient(0, h * 0.07, 0, h * 0.07 + ls);
+  gr.addColorStop(0, '#fff3d0'); gr.addColorStop(1, '#ff7a00');
+  g.fillStyle = gr; g.fillText(logo, w / 2, h * 0.07);
+  noGlow(g); g.restore();
+}
+
+const POSTER_DMD = [
+  { text: 'TEMPESTA STELLARE' }, { score: 2750000 }, { text: '5 PALLINE!', blink: true }, { text: 'WARP  ANOMALIA  COMBO' },
+];
+
 function drawPoster(ctx, w, h, t) {
-  // spazio profondo
-  ctx.drawImage(bgImage(), 0, 160, SW, (SW * h) / w, 0, 0, w, h);
-  const neb = ctx.createRadialGradient(w * 0.3, h * 0.35, 4, w * 0.3, h * 0.35, w * 0.55);
-  neb.addColorStop(0, 'rgba(200,107,255,0.22)'); neb.addColorStop(1, 'rgba(200,107,255,0)');
-  ctx.fillStyle = neb; ctx.fillRect(0, 0, w, h);
-  // stelle in salto iperspaziale
+  if (throttled(ctx, t)) return;
+  const k = h / POSTER_H; const W = w / k; const H = POSTER_H;
+  ctx.save();
+  ctx.drawImage(cachedLayer('armata-space', w, h, paintSpace), 0, 0);
+  ctx.scale(k, k);
+  const L = cabinetLayout(W);
+  // stelle che scorrono in profondita'
   for (const st of STARS) {
-    const x = w - ((st.x / SW) * w + t * (30 + 160 * st.z)) % (w + 40);
-    const y = (st.y / SH) * h;
-    ctx.globalAlpha = 0.3 + 0.6 * st.z;
-    ctx.fillStyle = st.z > 0.85 ? '#ffffff' : st.z > 0.5 ? '#9fd8ff' : '#7a74b0';
-    ctx.fillRect(x, y, 1 + st.z * st.z * 14, st.z > 0.85 ? 2 : 1);
+    const x = W - (((st.x / SW) * W + t * (6 + 40 * st.z)) % (W + 20));
+    const y = (st.y / SH) * H;
+    ctx.globalAlpha = 0.25 + 0.6 * st.z;
+    ctx.fillStyle = st.z > 0.85 ? '#ffffff' : '#9fd8ff';
+    ctx.fillRect(x, y, 0.6 + st.z * st.z * 5, st.z > 0.85 ? 0.8 : 0.5);
   }
   ctx.globalAlpha = 1;
-  // pianeta con anelli in basso a sinistra
-  const pr = h * 0.42; const px = w * 0.16; const py = h * 1.02;
-  const pl = ctx.createRadialGradient(px - pr * 0.3, py - pr * 0.4, pr * 0.1, px, py, pr);
-  pl.addColorStop(0, '#ffcf8a'); pl.addColorStop(0.5, '#c4561a'); pl.addColorStop(1, '#2a0b05');
-  ctx.fillStyle = pl; ctx.beginPath(); ctx.arc(px, py, pr, 0, TAU); ctx.fill();
-  ctx.strokeStyle = 'rgba(255,207,138,0.5)'; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.ellipse(px, py, pr * 1.7, pr * 0.3, -0.18, Math.PI * 1.02, Math.PI * 1.98); ctx.stroke();
-
-  // mini tavolo inclinato sulla destra, con cornice al neon
-  const th = h * 0.9; const sc = th / SH; const tw = SW * sc;
-  const tx = w - tw - th * 0.08 - h * 0.05; const ty = h * 0.05;
-  ctx.save();
-  ctx.translate(tx, ty); ctx.transform(1, 0, -0.08, 1, th * 0.08, 0);
-  ctx.save(); glow(ctx, ORANGE, 18);
-  ctx.strokeStyle = ORANGE; ctx.lineWidth = 3; ctx.strokeRect(-3, -3, tw + 6, th + 6);
-  noGlow(ctx); ctx.restore();
-  ctx.beginPath(); ctx.rect(0, 0, tw, th); ctx.clip();
-  ctx.scale(sc, sc);
-  drawTableScene(ctx, t);
-  ctx.restore();
-  // riflesso sul vetro
-  ctx.save(); ctx.globalAlpha = 0.08; ctx.fillStyle = '#ffffff';
-  ctx.beginPath(); ctx.moveTo(tx + tw * 0.25, ty); ctx.lineTo(tx + tw * 0.55, ty); ctx.lineTo(tx + tw * 0.2, ty + th); ctx.lineTo(tx - tw * 0.1, ty + th); ctx.closePath(); ctx.fill();
-  ctx.restore();
-
-  // squadriglia ribelle che sfreccia verso il tavolo, con raffiche laser
-  const left = tx - h * 0.06;
-  for (let k = 0; k < 3; k++) {
-    const fx = left * (0.25 + 0.22 * k) + Math.sin(t * 1.3 + k * 2) * left * 0.06;
-    const fy = h * (0.18 + 0.1 * k) + Math.sin(t * 2 + k) * h * 0.03;
-    const shot = (t * 1.6 + k * 0.37) % 1;
-    ctx.save(); glow(ctx, RED, 8); ctx.strokeStyle = RED; ctx.lineWidth = 2;
-    const lx = fx + 20 + shot * (tx - fx);
-    ctx.globalAlpha = 1 - shot; ctx.beginPath(); ctx.moveTo(lx, fy); ctx.lineTo(lx + h * 0.08, fy); ctx.stroke();
+  // la corazzata e la squadriglia che la attacca
+  const ds = Math.max(0.55, Math.min(1.1, (L.left + 30) / 185));
+  const dx = 8 + Math.sin(t * 0.3) * 3; const dy = 46 + Math.sin(t * 0.5) * 1.5;
+  drawDreadnought(ctx, dx, dy, ds, t);
+  for (let k2 = 0; k2 < 3; k2++) {
+    const fx = L.left * (0.18 + 0.26 * k2) + Math.sin(t * 1.1 + k2 * 2) * 8;
+    const fy = 104 + k2 * 7 + Math.sin(t * 1.7 + k2) * 4;
+    // raffiche laser verso la pancia della corazzata
+    const shot = (t * 1.4 + k2 * 0.37) % 1;
+    const tx = dx + (50 + k2 * 42) * ds; const ty = dy + 10 * ds;
+    ctx.save(); glow(ctx, RED, 6); ctx.strokeStyle = '#ff6a7a'; ctx.lineWidth = 1.1; ctx.globalAlpha = 1 - shot;
+    const lx = fx + (tx - fx) * shot; const ly = fy + (ty - fy) * shot;
+    const ang = Math.atan2(ty - fy, tx - fx);
+    ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + Math.cos(ang) * 9, ly + Math.sin(ang) * 9); ctx.stroke();
     noGlow(ctx); ctx.restore();
-    drawRebel(ctx, fx, fy, h / 225 * (0.8 + 0.15 * k), t);
+    ctx.save(); ctx.translate(fx, fy); ctx.rotate(ang * 0.35);
+    drawRebel(ctx, 0, 0, 0.62 + 0.1 * k2, t);
+    ctx.restore();
   }
 
-  // titolo
-  const fs = Math.floor(Math.min(h * 0.12, left / 8.6));
-  ctx.save(); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-  ctx.font = `${fs}px "Press Start 2P", monospace`;
-  const lines = ['ARMATA', 'STELLARE'];
-  lines.forEach((ln, i) => {
-    const y = h * 0.66 + i * fs * 1.25;
-    ctx.fillStyle = '#3a1400'; ctx.fillText(ln, h * 0.06 + 3, y + 3);
-    glow(ctx, ORANGE, 16);
-    const gr = ctx.createLinearGradient(0, y - fs, 0, y);
-    gr.addColorStop(0, '#fff3d0'); gr.addColorStop(0.5, '#ffb347'); gr.addColorStop(1, '#ff5e00');
-    ctx.fillStyle = gr; ctx.fillText(ln, h * 0.06, y);
-    noGlow(ctx);
+  // il cabinato
+  drawCabinet(ctx, k, {
+    ...L, sw: SW, sh: SH, t, scene: drawTableScene, backglass: drawBackglass,
+    dmd: POSTER_DMD, dmdColor: '#ff8a1a', neon: ORANGE, neon2: 'rgba(61,184,255,0.8)', halo: 'rgba(200,107,255,0.35)',
   });
-  const subText = 'FLIPPER DI BATTAGLIA GALATTICA';
-  let sub = Math.max(5, Math.floor(fs * 0.34));
-  ctx.font = `${sub}px "Press Start 2P", monospace`;
-  while (sub > 4 && ctx.measureText(subText).width > left - h * 0.08) { sub -= 1; ctx.font = `${sub}px "Press Start 2P", monospace`; }
-  ctx.fillStyle = BLUE; ctx.fillText(subText, h * 0.06, h * 0.66 + fs * 1.25 + sub * 2.4);
-  if (Math.floor(t * 2) % 2 === 0) {
-    glow(ctx, VIOLET, 10); ctx.fillStyle = VIOLET;
-    ctx.fillText('TEMPESTA A 5 PALLINE', h * 0.06, h * 0.66 - fs * 1.35);
-    noGlow(ctx);
-  }
+
+  // titolo, targhetta, vignettatura e linee di scansione non cambiano: uno strato in cache
   ctx.restore();
-  // linee di scansione leggere
-  ctx.fillStyle = 'rgba(0,0,0,0.12)';
-  for (let y = 0; y < h; y += 3) ctx.fillRect(0, y, w, 1);
+  ctx.drawImage(cachedLayer('armata-front', w, h, paintFront, true), 0, 0);
 }
+// titolo in basso a sinistra con la targhetta del sottotitolo
+function paintFront(g, W, H) {
+  const L = cabinetLayout(W);
+  const avail = L.left - 10;
+  const fs = Math.min(24, avail / 8.3);
+  const ty = H - 25 - fs * 1.28 - fs * 0.2 - 4;
+  drawLogo(g, ['ARMATA', 'STELLARE'], 9, ty, fs, {
+    depth: '#3a1400', edge: '#1a0600', glow: ORANGE, top: '#fffbe8', mid: '#ffc566', mid2: '#ff9a1a', bot: '#ff4e00',
+  });
+  drawPlate(g, 'FLIPPER DI BATTAGLIA GALATTICA', 9, H - 21, avail, 7, BLUE);
+  vignette(g, W, H);
+  const k = g.getTransform().d;
+  scanlines(g, W * k, H * k, k);
+}
+
+// la lobby disegna la locandina alla risoluzione reale dello schermo (non a 400x225 ingrandito)
+export const PREVIEW_HD = true;
 
 export function drawPreview(ctx, w, h, t) {
   if (w > h) { drawPoster(ctx, w, h, t); return; }
