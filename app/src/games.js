@@ -79,10 +79,10 @@ export const GAMES = Object.freeze({
   'cieli-di-fuoco': Object.freeze({
     id: 'cieli-di-fuoco',
     category: 'arcade',
-    title: 'CIELI DI FUOCO',
+    title: 'ASSO DEI CIELI',
     tagline: 'Sparatutto aereo della seconda guerra mondiale',
     summary: "Scegli fazione e aereo e vola in 5 operazioni contro stormi, navi, portaerei e boss.",
-    description: "Sparatutto a scorrimento verticale nato dalla battaglia aerea di FRONTE DI FUOCO. Scegli la fazione e l'aereo: P-38 LIGHTNING (Stati Uniti), SPITFIRE (Regno Unito), IL-2 STURMOVIK (Unione Sovietica) o MC.202 FOLGORE (Italia), ognuno con armi, velocita', corazza e bomba speciale diverse. Cinque operazioni: Normandia, Canale di Sicilia, El Alamein, Mar dei Coralli e la Fortezza del Nord, con caccia in formazione, assi, bombardieri, carri, contraeree, cannoniere, cacciatorpediniere, sommergibili e portaerei che lanciano lo stormo. In fondo a ogni operazione un boss: il carro MAMMUT, la PORTAEREI LEVIATANO, il COLOSSO, la CORAZZATA TITANO e l'ALA NERA. Potenziamenti, gregari, scudo, medaglie a catena e un secondo giro piu' duro.",
+    description: "Sparatutto a scorrimento verticale nato dalla battaglia aerea di FRONTE DI FUOCO. Scegli la fazione e l'aereo: P-38 LIGHTNING (Stati Uniti), SPITFIRE (Regno Unito), IL-2 STURMOVIK (Unione Sovietica) o MC.202 FOLGORE (Italia), ognuno con armi, velocita', corazza e bomba speciale diverse. Cinque operazioni: Normandia, Canale di Sicilia, El Alamein, Mar dei Coralli e la Fortezza del Nord, con caccia in formazione, assi, bombardieri, carri, contraeree, cannoniere, cacciatorpediniere, sommergibili e portaerei che lanciano lo stormo. In fondo a ogni operazione un boss: il carro MAMMUT, la PORTAEREI LEVIATANO, il COLOSSO, la CORAZZATA TITANO e l'ALA NERA. Potenziamenti rari e da guadagnare: la potenza massima dura 25 secondi, chi viene abbattuto perde due livelli di fuoco, i gregari cadono al primo colpo e piu' sei forte piu' il nemico spara fitto. Medaglie a catena e un secondo giro piu' duro.",
     controls: "TELEFONO: trascina il dito ovunque per pilotare (si spara da soli), secondo dito o pulsante BOMBA per la bomba; oppure pulsantiera in basso. TASTIERA: FRECCE / WASD per volare, SPAZIO o X per la bomba, M musica on/off",
     features: ['4 FAZIONI', '4 AEREI', '5 OPERAZIONI', '5 BOSS', 'PORTAEREI', 'NAVI E SOMMERGIBILI', 'POTENZIAMENTI', 'GREGARI', 'BOMBE SPECIALI', 'MEDAGLIE', 'COLONNA SONORA'],
     tier: 'guest',

@@ -1,4 +1,4 @@
-// CIELI DI FUOCO - sparatutto aereo a scorrimento verticale ambientato nella seconda guerra mondiale.
+// ASSO DEI CIELI - sparatutto aereo a scorrimento verticale ambientato nella seconda guerra mondiale.
 // Nato dalla battaglia aerea del flipper FRONTE DI FUOCO e diventato un gioco a se'.
 // Si sceglie la fazione e l'aereo (Stati Uniti, Regno Unito, Unione Sovietica, Italia), poi cinque
 // operazioni: Normandia, Canale di Sicilia, El Alamein, Mar dei Coralli e la Fortezza del Nord.
@@ -8,6 +8,7 @@
 // Pensato prima di tutto per il telefono: si trascina il dito ovunque per pilotare, si spara da soli.
 import { createLoop, Input, bindPointers, buzz } from './engine.js';
 import * as A from './cieli-art.js';
+import * as B from './cieli-boss-art.js?v=1';
 import { createSkyAudio } from './cieli-audio.js';
 
 export const SIZE = Object.freeze({ w: 450, h: 800 });
@@ -25,6 +26,9 @@ const TAU = Math.PI * 2;
 const SCROLL = 70; // px/s del terreno
 const PLAYER_R = 5; // il colpo deve prendere la cabina: hitbox piccolo, da sparatutto classico
 const MAX_POWER = 4;
+const MAX_POWER_TIME = 25; // la potenza massima dura 25 s, poi si scende al livello 3 (un'altra P la ricarica)
+const MAX_BOMBS = 4;
+const DROP_GAP = 6; // secondi minimi tra due bonus casuali
 
 // ------------------------------ le cinque operazioni ---------------------------
 const LEVELS = [
@@ -102,10 +106,10 @@ function drawScroll(ctx, kind, scroll) {
 function drawTitle(ctx, x, y, size) {
   ctx.save();
   ctx.font = `${size}px "Press Start 2P", monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-  ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillText('CIELI DI FUOCO', x + 3, y + 3);
+  ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillText('ASSO DEI CIELI', x + 3, y + 3);
   const gr = ctx.createLinearGradient(0, y, 0, y + size);
   gr.addColorStop(0, '#fff6b0'); gr.addColorStop(0.45, GOLD); gr.addColorStop(1, FIRE);
-  ctx.fillStyle = gr; ctx.fillText('CIELI DI FUOCO', x, y);
+  ctx.fillStyle = gr; ctx.fillText('ASSO DEI CIELI', x, y);
   ctx.restore();
 }
 function attractScene(ctx, t) {
@@ -173,17 +177,19 @@ export function createGame(canvas, hooks) {
   const s = {
     phase: 'select', phaseT: 0, t: 0, sel: 0, plane: null,
     idx: 0, loop: 0, levelT: 0, score: 0, lives: 3, nextLife: 300000, over: false,
-    p: { x: W / 2, y: H + 60, alive: true, inv: 0, power: 1, shield: 0, wing: false, fire: 0, fire2: 0, wingFire: 0, respawn: 0, tilt: 0, lastX: W / 2 },
+    p: { x: W / 2, y: H + 60, alive: true, inv: 0, power: 1, maxT: 0, shield: 0, wing: false, wings: [false, false], fire: 0, fire2: 0, wingFire: 0, respawn: 0, tilt: 0, lastX: W / 2 },
     bombs: 3, bombFx: null,
     shots: [], foes: [], ebul: [], pickups: [], fx: [], smoke: [], texts: [], clouds: [], warnings: [],
     groups: new Map(), groupId: 0, medalChain: 0,
     scroll: 0, spawnAir: 2, spawnGround: 1.5, setIdx: 0, boss: null, banner: null,
-    kills: 0, levelDeaths: 0, levelKills: 0, shake: 0, flash: 0, flashColor: '#fff', tally: null,
+    lastDrop: -99, kills: 0, levelDeaths: 0, levelKills: 0, shake: 0, flash: 0, flashColor: '#fff', tally: null,
   };
   const lvl = () => LEVELS[s.idx];
   const levelNo = () => s.loop * LEVELS.length + s.idx + 1;
-  const diff = () => 1 + s.idx * 0.07 + s.loop * 0.3; // velocita' dei proiettili
-  const rate = () => 1 + s.idx * 0.1 + s.loop * 0.35; // cadenza di fuoco nemica
+  // rango: piu' il giocatore e' potenziato, piu' il nemico spara fitto e veloce (come nei cabinati)
+  const rank = () => (s.p.power - 1) + (s.p.wing ? 1 : 0) + (s.p.shield > 0 ? 0.5 : 0);
+  const diff = () => 1 + s.idx * 0.07 + s.loop * 0.3 + rank() * 0.025; // velocita' dei proiettili
+  const rate = () => 1.08 + s.idx * 0.11 + s.loop * 0.35 + rank() * 0.06; // cadenza di fuoco nemica
   const hpMul = () => 1 + s.idx * 0.12 + s.loop * 0.6;
   const mult = () => 1 + s.loop;
 
@@ -330,17 +336,18 @@ export function createGame(canvas, hooks) {
       const g = s.groups.get(f.group);
       if (g) {
         g.left -= 1;
-        if (g.left <= 0 && g.escaped === 0 && (f.red || r() < 0.4)) {
-          dropPickup(f.x, f.y, f.red ? powerOrBonus() : randomPickup());
+        if (g.left <= 0 && g.escaped === 0) {
+          if (f.red) dropPickup(f.x, f.y, powerOrBonus());
+          else luckyDrop(f.x, f.y, 0.2);
           addScore(1000, f.x, f.y - 40, '#7fffd4');
         }
       }
     }
-    if (f.kind === 'transport') { dropPickup(f.x - 14, f.y, powerOrBonus()); dropPickup(f.x + 14, f.y, randomPickup()); }
-    else if (f.kind === 'bomber' && r() < 0.6) dropPickup(f.x, f.y, randomPickup());
-    else if (f.kind === 'ace') dropPickup(f.x, f.y, r() < 0.5 ? 'G' : 'S');
-    else if (f.kind === 'cargo') { dropPickup(f.x, f.y, powerOrBonus()); dropMedal(f.x - 16, f.y + 20); dropMedal(f.x + 16, f.y - 20); }
-    else if (f.kind === 'carrier') { dropPickup(f.x, f.y, powerOrBonus()); dropPickup(f.x, f.y + 30, randomPickup()); for (let i = 0; i < 4; i++) dropMedal(f.x + (i - 1.5) * 18, f.y - 40 + i * 20); }
+    if (f.kind === 'transport') dropPickup(f.x, f.y, powerOrBonus());
+    else if (f.kind === 'bomber') luckyDrop(f.x, f.y, 0.3);
+    else if (f.kind === 'ace') { if (r() < 0.7) dropPickup(f.x, f.y, r() < 0.5 && !s.p.wing ? 'G' : 'S'); }
+    else if (f.kind === 'cargo') { luckyDrop(f.x, f.y, 0.5); dropMedal(f.x - 16, f.y + 20); dropMedal(f.x + 16, f.y - 20); }
+    else if (f.kind === 'carrier') { dropPickup(f.x, f.y, powerOrBonus()); for (let i = 0; i < 4; i++) dropMedal(f.x + (i - 1.5) * 18, f.y - 40 + i * 20); }
     else if (f.layer !== 'air' && (f.medal || r() < 0.3)) dropMedal(f.x, f.y);
     if (byBomb) return;
   }
@@ -354,11 +361,15 @@ export function createGame(canvas, hooks) {
   // ------------------------------ potenziamenti ------------------------------
   function powerOrBonus() { return s.p.power < MAX_POWER ? 'P' : randomPickup(); }
   function randomPickup() {
-    const opts = ['B', 'S', 'G', 'P'];
-    if (s.p.wing) opts.splice(2, 1);
-    return opts[Math.floor(r() * opts.length)];
+    const opts = { B: 35, S: 25, G: s.p.wing ? 0 : 15, P: 25 };
+    return pickWeighted(opts, r);
   }
-  function dropPickup(x, y, kind) { s.pickups.push({ kind, x: clamp(x, 24, W - 24), y, vy: -80, t: 0, x0: clamp(x, 40, W - 40) }); }
+  // bonus a caso: solo con la probabilita' data e mai troppo vicino al precedente
+  function luckyDrop(x, y, chance) {
+    if (s.t - s.lastDrop < DROP_GAP || r() >= chance) return;
+    dropPickup(x, y, randomPickup());
+  }
+  function dropPickup(x, y, kind) { s.lastDrop = s.t; s.pickups.push({ kind, x: clamp(x, 24, W - 24), y, vy: -80, t: 0, x0: clamp(x, 40, W - 40) }); }
   function dropMedal(x, y) { s.pickups.push({ kind: 'M', x: clamp(x, 20, W - 20), y, vy: -60, t: r() * 3, x0: x }); }
   function collect(pk) {
     const P = s.p;
@@ -372,9 +383,10 @@ export function createGame(canvas, hooks) {
     const name = A.PICKUPS[pk.kind].name;
     if (pk.kind === 'P') {
       if (P.power < MAX_POWER) { P.power += 1; s.texts.push({ text: P.power === MAX_POWER ? 'POTENZA MAX!' : `POTENZA ${P.power}`, x: P.x, y: P.y - 50, life: 1.1, color: '#ff6a6a', big: true }); } else addScore(5000, P.x, P.y - 50);
-    } else if (pk.kind === 'B') { s.bombs = Math.min(6, s.bombs + 1); s.texts.push({ text: name, x: P.x, y: P.y - 50, life: 1, color: FIRE, big: true }); }
-    else if (pk.kind === 'S') { if (P.shield >= 2) addScore(3000, P.x, P.y - 50); P.shield = Math.min(2, P.shield + 1); s.texts.push({ text: name, x: P.x, y: P.y - 50, life: 1, color: '#24d8ff', big: true }); }
-    else if (pk.kind === 'G') { if (P.wing) addScore(3000, P.x, P.y - 50); P.wing = true; s.texts.push({ text: name, x: P.x, y: P.y - 50, life: 1, color: '#3ddc6a', big: true }); }
+      if (P.power === MAX_POWER) P.maxT = MAX_POWER_TIME;
+    } else if (pk.kind === 'B') { if (s.bombs >= MAX_BOMBS) addScore(3000, P.x, P.y - 50); s.bombs = Math.min(MAX_BOMBS, s.bombs + 1); s.texts.push({ text: name, x: P.x, y: P.y - 50, life: 1, color: FIRE, big: true }); }
+    else if (pk.kind === 'S') { if (P.shield >= 1) addScore(3000, P.x, P.y - 50); P.shield = Math.max(P.shield, 1); s.texts.push({ text: name, x: P.x, y: P.y - 50, life: 1, color: '#24d8ff', big: true }); }
+    else if (pk.kind === 'G') { if (P.wings[0] && P.wings[1]) addScore(3000, P.x, P.y - 50); P.wings = [true, true]; P.wing = true; s.texts.push({ text: name, x: P.x, y: P.y - 50, life: 1, color: '#3ddc6a', big: true }); }
     else if (pk.kind === 'U') { if (s.lives < 9) { s.lives += 1; hooks.onLives?.(s.lives); } snd.oneUp(); s.texts.push({ text: 'VITA EXTRA', x: P.x, y: P.y - 50, life: 1.2, color: '#ff2fd0', big: true }); }
   }
 
@@ -434,12 +446,12 @@ export function createGame(canvas, hooks) {
     }
     if (P.wing && P.wingFire <= 0) {
       P.wingFire = 0.12;
-      for (const w of wingPos()) addShot(w.x, w.y - 14, 0, { dmg: 0.8, color: s.plane.color });
+      for (const w of wingPos()) if (P.wings[w.i]) addShot(w.x, w.y - 14, 0, { dmg: 0.8, color: s.plane.color });
     }
   }
   function wingPos() {
     const P = s.p;
-    return [{ x: P.x - 40, y: P.y + 22 + Math.sin(s.t * 3) * 3 }, { x: P.x + 40, y: P.y + 22 + Math.cos(s.t * 3) * 3 }];
+    return [{ i: 0, x: P.x - 40, y: P.y + 22 + Math.sin(s.t * 3) * 3 }, { i: 1, x: P.x + 40, y: P.y + 22 + Math.cos(s.t * 3) * 3 }];
   }
 
   // ------------------------------ bomba -----------------------------------------
@@ -460,6 +472,12 @@ export function createGame(canvas, hooks) {
     if (b && !b.entering && !b.dying) { b.hp -= 60 * hpMul() * 0.6; b.flash = 0.2; for (const pt of b.parts) if (!pt.dead) damagePart(b, pt, 14 * hpMul()); if (b.hp <= 0) bossDown(); }
   }
 
+  function wingDown(w) {
+    const P = s.p;
+    P.wings[w.i] = false; P.wing = P.wings[0] || P.wings[1];
+    explode(w.x, w.y, 0.9); buzz(30);
+    s.texts.push({ text: P.wing ? 'GREGARIO ABBATTUTO' : 'GREGARI PERSI', x: w.x, y: w.y - 30, life: 1, color: '#3ddc6a' });
+  }
   // ------------------------------ giocatore colpito -----------------------------
   function hurtPlayer() {
     const P = s.p;
@@ -474,8 +492,9 @@ export function createGame(canvas, hooks) {
     explode(P.x, P.y, 1.8, false); snd.playerDown(P.x); buzz(200);
     s.flash = 0.3; s.flashColor = '#ff6040'; s.shake = 0.6;
     s.levelDeaths += 1; s.medalChain = 0;
+    // si perde mezza potenza e i gregari; resta una P da riprendere al volo
     if (P.power >= 2) dropPickup(P.x, P.y - 30, 'P');
-    P.power = Math.max(1, P.power - 1); P.wing = false;
+    P.power = Math.max(1, P.power - 2); P.maxT = 0; P.wing = false; P.wings = [false, false];
     s.lives -= 1; hooks.onLives?.(Math.max(0, s.lives));
     if (s.lives <= 0) { s.phase = 'over'; s.phaseT = 0; snd.engineOff(); snd.music(null); snd.gameOver(); banner('GAME OVER', `PUNTEGGIO ${s.score}`, RED, 99); }
   }
@@ -485,146 +504,132 @@ export function createGame(canvas, hooks) {
     const max = over.hp * hpMul();
     return { t: 0, flash: 0, hp: max, max, entering: true, dying: 0, x: W / 2, phase2: false, ...over, parts: over.parts.map((p) => ({ flash: 0, aim: Math.PI / 2, fire: 1 + r() * 1.5, dead: false, burst: 0, burstT: 0, ...p, hp: p.hp * hpMul(), max: p.hp * hpMul() })) };
   }
+  // vita dei boss un po' piu' alta e attacchi piu' fitti nella seconda fase
   const BOSSES = {
     mammut: {
-      make: () => bossBase({ layer: 'ground', y: -140, ty: 200, hp: 700, hits: [[0, -50, 44], [0, 0, 48], [0, 50, 44]],
-        parts: [{ dx: 0, dy: -6, r: 26, hp: 70, kind: 'main', fire: 2 }, { dx: -36, dy: 52, r: 12, hp: 30, kind: 'mg' }, { dx: 36, dy: 52, r: 12, hp: 30, kind: 'mg' }] }),
+      make: () => bossBase({ layer: 'ground', y: -140, ty: 200, hp: 850, hits: [[0, -50, 44], [0, 0, 48], [0, 50, 44]],
+        parts: [{ dx: 0, dy: -6, r: 26, hp: 80, kind: 'main', fire: 2 }, { dx: -34, dy: 60, r: 12, hp: 32, kind: 'mg' }, { dx: 34, dy: 60, r: 12, hp: 32, kind: 'mg' }] }),
       update(b, dt) {
         b.x += (clamp(s.p.x, 120, 330) - b.x) * 0.45 * dt;
         b.y = b.ty + Math.sin(b.t * 0.6) * 22;
         b.tread = (b.tread || 0) + dt * 40;
+        if (r() < dt * 5) for (const sx of [-36, 36]) s.smoke.push({ x: b.x + sx, y: b.y - 90, r: 4 + r() * 4, life: 0.8, max: 0.8, vy: SCROLL * 0.6 - 30 });
         for (const pt of b.parts) {
           if (pt.dead) continue;
           const px = b.x + pt.dx; const py = b.y + pt.dy;
           pt.aim += Math.atan2(Math.sin(aimAt(px, py) - pt.aim), Math.cos(aimAt(px, py) - pt.aim)) * Math.min(1, dt * 2);
           pt.fire -= dt * rate();
-          if (pt.kind === 'main' && pt.fire <= 0) { pt.fire = 2.4; fan(px + Math.cos(pt.aim) * 44, py + Math.sin(pt.aim) * 44, pt.aim, 3, 0.4, 170, 'p', 7); snd.enemyShot(px, true); pt.recoil = 0.25; }
-          if (pt.kind === 'mg') stepBurst(pt, dt, 3, 0.1, 1.5, () => { shoot(px, py, aimAt(px, py), 240, 'o', 4); snd.enemyShot(px); });
+          if (pt.kind === 'main' && pt.fire <= 0) {
+            pt.fire = b.phase2 ? 2 : 2.4;
+            const mx = px + Math.cos(pt.aim) * 70; const my = py + Math.sin(pt.aim) * 70;
+            fan(mx, my, pt.aim, b.phase2 ? 5 : 3, b.phase2 ? 0.7 : 0.4, 170, 'p', 7);
+            s.fx.push({ k: 'ring', x: mx, y: my, r: 3, max: 22, life: 0.25, t0: 0.25 });
+            snd.enemyShot(px, true); pt.recoil = 0.25;
+          }
+          if (pt.kind === 'mg') stepBurst(pt, dt, b.phase2 ? 5 : 3, 0.1, 1.5, () => { shoot(px, py + 8, aimAt(px, py), 240, 'o', 4); snd.enemyShot(px); });
         }
         if (b.phase2) {
           b.ringT = (b.ringT ?? 2) - dt * rate();
-          if (b.ringT <= 0) { b.ringT = 2.8; ring(b.x, b.y, 16, 140, b.t, 'y', 5); snd.enemyShot(b.x, true); }
+          if (b.ringT <= 0) { b.ringT = 2.6; ring(b.x, b.y, 16, 140, b.t, 'y', 5); snd.enemyShot(b.x, true); }
         }
       },
       draw(b) {
         ctx.save(); ctx.translate(b.x, b.y);
-        const hit = b.flash > 0 && Math.floor(s.t * 30) % 2 === 0;
-        // cingoli
-        for (const sx of [-50, 50]) {
-          ctx.fillStyle = '#1e1e1a'; ctx.fillRect(sx - 14, -86, 28, 172);
-          ctx.fillStyle = 'rgba(255,255,255,0.12)';
-          for (let k = 0; k < 22; k++) { const yy = -86 + ((k * 8 + (b.tread || 0)) % 172); ctx.fillRect(sx - 14, yy, 28, 2.5); }
-        }
-        // scafo
-        const gr = ctx.createLinearGradient(-40, 0, 40, 0);
-        gr.addColorStop(0, '#3e4630'); gr.addColorStop(0.5, hit ? '#fff' : '#6d7a50'); gr.addColorStop(1, '#3e4630');
-        ctx.fillStyle = gr; ctx.beginPath(); ctx.moveTo(-38, -82); ctx.lineTo(38, -82); ctx.lineTo(42, 70); ctx.lineTo(30, 86); ctx.lineTo(-30, 86); ctx.lineTo(-42, 70); ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = 'rgba(0,0,0,0.4)'; ctx.lineWidth = 1.5; ctx.stroke();
-        ctx.fillStyle = '#2a2e22'; for (let k = 0; k < 4; k++) ctx.fillRect(-26 + k * 14, -76, 10, 18); // griglie motore (dietro)
-        ctx.fillStyle = 'rgba(0,0,0,0.25)'; for (let y = -50; y < 80; y += 20) ctx.fillRect(-38, y, 76, 2);
+        ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.beginPath(); ctx.roundRect(-62, -86, 136, 190, 10); ctx.fill();
+        B.drawMammutTracks(ctx, b.tread || 0);
+        drawBody(B.mammutHull(), b);
         ctx.restore();
         drawParts(b);
       },
     },
     portaerei: {
-      make: () => bossBase({ layer: 'sea', y: -260, ty: 270, hp: 900, len: 400, beam: 104,
+      make: () => bossBase({ layer: 'sea', y: -260, ty: 270, hp: 1100, len: 400, beam: 104,
         hits: [-160, -120, -80, -40, 0, 40, 80, 120, 160].map((dy) => [0, dy, 46]),
         parts: [
-          { dx: -36, dy: -150, r: 13, hp: 30, kind: 'aa' }, { dx: 36, dy: -150, r: 13, hp: 30, kind: 'aa' },
-          { dx: -36, dy: -40, r: 13, hp: 30, kind: 'aa' }, { dx: -36, dy: 90, r: 13, hp: 30, kind: 'aa' },
-          { dx: 36, dy: 140, r: 13, hp: 30, kind: 'aa' }, { dx: 40, dy: 10, r: 22, hp: 150, kind: 'island' },
+          { dx: -55, dy: -118, r: 13, hp: 32, kind: 'aa' }, { dx: 55, dy: -104, r: 13, hp: 32, kind: 'aa' },
+          { dx: -55, dy: -10, r: 13, hp: 32, kind: 'aa' }, { dx: -55, dy: 100, r: 13, hp: 32, kind: 'aa' },
+          { dx: 55, dy: 120, r: 13, hp: 32, kind: 'aa' }, { dx: 42, dy: 10, r: 22, hp: 160, kind: 'island' },
         ] }),
       update(b, dt) {
         b.x = W / 2 + Math.sin(b.t * 0.3) * 30;
         b.y = b.ty + Math.sin(b.t * 0.5) * 10;
         wake(b.x, b.y - b.len / 2 + 10, 3, dt);
+        const isl = b.parts[5];
+        if (!isl.dead && r() < dt * 8) s.smoke.push({ x: b.x + 44, y: b.y + 14, r: 5 + r() * 5, life: 1.2, max: 1.2, vy: 30 });
         b.launch = (b.launch ?? 2.5) - dt * rate();
         if (b.launch <= 0 && s.foes.length < 14) {
-          b.launch = b.phase2 ? 2.2 : 3.2;
+          b.launch = b.phase2 ? 1.9 : 3;
           const side = r() < 0.5 ? -1 : 1;
-          addFoe('fighter', { move: 'arc', x: b.x - 10, y: b.y + 150, vx: 0, vy: -240, turn: side * 3.4, delay: 0.5, turnT: 0.92, shots: 1, fire: 1.8, launched: true });
+          addFoe('fighter', { move: 'arc', x: b.x - 12, y: b.y + 150, vx: 0, vy: -240, turn: side * 3.4, delay: 0.5, turnT: 0.92, shots: 1, fire: 1.6, launched: true });
         }
         for (const pt of b.parts) {
           if (pt.dead) continue;
           const px = b.x + pt.dx; const py = b.y + pt.dy;
-          pt.aim = aimAt(px, py);
+          pt.aim += Math.atan2(Math.sin(aimAt(px, py) - pt.aim), Math.cos(aimAt(px, py) - pt.aim)) * Math.min(1, dt * 4);
           pt.fire -= dt * rate();
-          if (pt.kind === 'aa' && pt.fire <= 0) { pt.fire = 1.5 + r() * 0.6; fan(px, py, pt.aim, 2, 0.16, 210, 'o', 4); snd.enemyShot(px); }
+          if (pt.kind === 'aa' && pt.fire <= 0) { pt.fire = 1.4 + r() * 0.6; fan(px, py, pt.aim, b.phase2 ? 3 : 2, 0.2, 210, 'o', 4); snd.enemyShot(px); }
           if (pt.kind === 'island' && b.phase2) {
             pt.spiral = (pt.spiral ?? 0) - dt;
             if (pt.spiral <= 0) { pt.spiral = 0.13 / rate(); for (const k of [0, Math.PI]) shoot(px, py, b.t * 2.1 + k, 150, 'p', 5); }
           }
-          if (pt.kind === 'island' && pt.fire <= 0) { pt.fire = 2.6; fan(px, py, aimAt(px, py), 5, 0.8, 180, 'c', 5); snd.enemyShot(px, true); }
+          if (pt.kind === 'island' && pt.fire <= 0) { pt.fire = 2.4; fan(px, py, aimAt(px, py), 5, 0.8, 180, 'c', 5); snd.enemyShot(px, true); }
         }
       },
       draw(b) {
         ctx.save(); ctx.translate(b.x, b.y);
-        A.drawCarrierHull(ctx, b.len, b.beam, s.t);
-        if (b.flash > 0) { ctx.globalAlpha = 0.35; ctx.fillStyle = '#fff'; ctx.fillRect(-b.beam / 2, -b.len / 2, b.beam, b.len); ctx.globalAlpha = 1; }
-        // aerei parcheggiati sul ponte
-        for (let k = 0; k < 3; k++) A.blit(ctx, A.ENEMY_SPRITES.fighter(), -14 + (k % 2) * 12, 110 + k * 22, { rot: Math.PI, sx: 0.6, sy: 0.6 });
+        B.drawBowWave(ctx, b.len, b.beam * 0.86, s.t);
+        drawBody(B.carrierHull(b.len, b.beam), b);
         ctx.restore();
         drawParts(b);
       },
     },
     colosso: {
-      make: () => bossBase({ layer: 'air', y: -160, ty: 170, hp: 1000,
-        hits: [[0, -40, 24], [0, 0, 28], [0, 40, 24], [-60, 0, 20], [60, 0, 20], [-115, 4, 18], [115, 4, 18]],
+      make: () => bossBase({ layer: 'air', y: -160, ty: 170, hp: 1250,
+        hits: [[0, -40, 24], [0, 0, 28], [0, 40, 24], [-60, 6, 20], [60, 6, 20], [-115, 8, 18], [115, 8, 18], [-158, 8, 14], [158, 8, 14]],
         parts: [
-          { dx: -70, dy: 4, r: 15, hp: 50, kind: 'engine' }, { dx: 70, dy: 4, r: 15, hp: 50, kind: 'engine' },
-          { dx: -130, dy: 8, r: 14, hp: 50, kind: 'engine' }, { dx: 130, dy: 8, r: 14, hp: 50, kind: 'engine' },
-          { dx: -38, dy: 28, r: 11, hp: 40, kind: 'turret' }, { dx: 38, dy: 28, r: 11, hp: 40, kind: 'turret' }, { dx: 0, dy: -46, r: 11, hp: 40, kind: 'turret' },
+          ...B.COLOSSO_ENGINES.map((x) => ({ dx: x, dy: B.colossoEngineY(x), r: 14, hp: 42, kind: 'engine' })),
+          { dx: 0, dy: 8, r: 10, hp: 40, kind: 'turret' }, { dx: 0, dy: -50, r: 10, hp: 40, kind: 'turret' }, { dx: 0, dy: -86, r: 10, hp: 40, kind: 'turret' },
         ] }),
       update(b, dt) {
         b.x = W / 2 + Math.sin(b.t * 0.5) * 80;
         b.y = b.ty + Math.sin(b.t * 1.0) * 24;
         for (const pt of b.parts) {
-          if (pt.dead) { if (pt.kind === 'engine' && r() < dt * 12) s.smoke.push({ x: b.x + pt.dx, y: b.y + pt.dy, r: 8 + r() * 6, life: 0.9, max: 0.9, vy: 140 }); continue; }
+          if (pt.dead) { if (pt.kind === 'engine' && r() < dt * 12) s.smoke.push({ x: b.x + pt.dx, y: b.y + pt.dy, r: 8 + r() * 6, life: 0.9, max: 0.9, vy: -140 }); continue; }
           const px = b.x + pt.dx; const py = b.y + pt.dy;
           pt.aim = aimAt(px, py);
-          if (pt.kind === 'turret') stepBurst(pt, dt, 3, 0.09, 1.9, () => { shoot(px, py, aimAt(px, py), 230, 'o', 4); snd.enemyShot(px); });
+          if (pt.kind === 'turret') stepBurst(pt, dt, b.phase2 ? 4 : 3, 0.09, 1.8, () => { shoot(px, py, aimAt(px, py), 230, 'o', 4); snd.enemyShot(px); });
         }
         b.bay = (b.bay ?? 2.5) - dt * rate();
-        if (b.bay <= 0) { b.bay = 3.4; fan(b.x, b.y + 30, Math.PI / 2, 5, 0.7, 120, 'p', 7); snd.enemyShot(b.x, true); }
+        if (b.bay <= 0) { b.bay = b.phase2 ? 2.8 : 3.2; fan(b.x, b.y + 30, Math.PI / 2, b.phase2 ? 7 : 5, 0.8, 120, 'p', 7); snd.enemyShot(b.x, true); }
         if (b.phase2) {
           b.ringT = (b.ringT ?? 1.5) - dt * rate();
-          if (b.ringT <= 0) { b.ringT = 2.3; ring(b.x, b.y + 10, 18, 135, b.t * 0.7, 'c', 5); }
+          if (b.ringT <= 0) { b.ringT = 2.2; ring(b.x, b.y + 10, 18, 135, b.t * 0.7, 'c', 5); }
         }
       },
       draw(b) {
+        const body = B.colossoBody();
+        ctx.save(); ctx.translate(b.x + 46, b.y + 84); ctx.scale(0.8, 0.8); ctx.drawImage(body.dark, -body.w / 2, -body.h / 2); ctx.restore(); // ombra a terra
         ctx.save(); ctx.translate(b.x, b.y);
-        const hit = b.flash > 0 && Math.floor(s.t * 30) % 2 === 0;
-        // ombra
-        ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(40, 70, 160, 36, 0, 0, TAU); ctx.fill();
-        const wing = ctx.createLinearGradient(0, -30, 0, 30);
-        wing.addColorStop(0, hit ? '#fff' : '#5a6048'); wing.addColorStop(1, hit ? '#ffd0c0' : '#353a2a');
-        ctx.fillStyle = wing;
-        ctx.beginPath(); ctx.moveTo(-170, 8); ctx.lineTo(-40, -20); ctx.lineTo(40, -20); ctx.lineTo(170, 8); ctx.lineTo(160, 22); ctx.lineTo(-160, 22); ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = '#2a2e22'; ctx.lineWidth = 2; ctx.stroke();
-        ctx.fillStyle = '#f2c230'; ctx.fillRect(-170, 8, 14, 12); ctx.fillRect(156, 8, 14, 12);
-        ctx.fillStyle = '#4a503c'; ctx.beginPath(); ctx.moveTo(-58, -62); ctx.lineTo(58, -62); ctx.lineTo(48, -50); ctx.lineTo(-48, -50); ctx.closePath(); ctx.fill();
-        const hull = ctx.createLinearGradient(-30, 0, 30, 0);
-        hull.addColorStop(0, '#2e3226'); hull.addColorStop(0.5, hit ? '#fff' : '#7a8260'); hull.addColorStop(1, '#2e3226');
-        ctx.fillStyle = hull;
-        ctx.beginPath(); ctx.moveTo(0, 74); ctx.quadraticCurveTo(32, 52, 28, -20); ctx.lineTo(16, -66); ctx.lineTo(-16, -66); ctx.lineTo(-28, -20); ctx.quadraticCurveTo(-32, 52, 0, 74); ctx.fill();
-        ctx.fillStyle = '#a8d8ef'; ctx.beginPath(); ctx.ellipse(0, 58, 10, 9, 0, 0, TAU); ctx.fill(); // muso vetrato
-        ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 1; for (let k = -40; k <= 40; k += 14) { ctx.beginPath(); ctx.moveTo(-24, k); ctx.lineTo(24, k); ctx.stroke(); }
+        drawBody(body, b);
+        let k = 0;
+        for (const pt of b.parts) if (pt.kind === 'engine') { B.drawPropeller(ctx, pt.dx, pt.dy + 17, s.t, 14, pt.dead, k * 1.7); k += 1; }
         ctx.restore();
         drawParts(b);
       },
     },
     corazzata: {
-      make: () => bossBase({ layer: 'sea', y: -280, ty: 300, hp: 1300, len: 440, beam: 112,
+      make: () => bossBase({ layer: 'sea', y: -280, ty: 300, hp: 1550, len: 440, beam: 112,
         hits: [-180, -140, -100, -60, -20, 20, 60, 100, 140, 180].map((dy) => [0, dy, 48]),
         parts: [
-          { dx: 0, dy: -150, r: 22, hp: 80, kind: 'main' }, { dx: 0, dy: -98, r: 22, hp: 80, kind: 'main' }, { dx: 0, dy: 140, r: 22, hp: 80, kind: 'main' },
-          { dx: -40, dy: -40, r: 12, hp: 35, kind: 'sec' }, { dx: 40, dy: -40, r: 12, hp: 35, kind: 'sec' },
-          { dx: -40, dy: 70, r: 12, hp: 35, kind: 'sec' }, { dx: 40, dy: 70, r: 12, hp: 35, kind: 'sec' },
+          { dx: 0, dy: -150, r: 22, hp: 85, kind: 'main' }, { dx: 0, dy: -98, r: 22, hp: 85, kind: 'main' }, { dx: 0, dy: 140, r: 22, hp: 85, kind: 'main' },
+          { dx: -40, dy: -40, r: 12, hp: 36, kind: 'sec' }, { dx: 40, dy: -40, r: 12, hp: 36, kind: 'sec' },
+          { dx: -40, dy: 70, r: 12, hp: 36, kind: 'sec' }, { dx: 40, dy: 70, r: 12, hp: 36, kind: 'sec' },
         ] }),
       update(b, dt) {
         b.x = W / 2 + Math.sin(b.t * 0.25) * 28;
         b.y = b.ty + Math.sin(b.t * 0.4) * 12;
         wake(b.x, b.y - b.len / 2 + 10, 3, dt);
+        if (r() < dt * 10) { const fy = r() < 0.5 ? 12 : 46; s.smoke.push({ x: b.x + (r() - 0.5) * 6, y: b.y + fy, r: 6 + r() * 5, life: 1.3, max: 1.3, vy: 26 }); }
         let k = 0;
         for (const pt of b.parts) {
           if (pt.dead) continue;
@@ -632,84 +637,76 @@ export function createGame(canvas, hooks) {
           const want = aimAt(px, py);
           pt.aim += Math.atan2(Math.sin(want - pt.aim), Math.cos(want - pt.aim)) * Math.min(1, dt * (pt.kind === 'main' ? 1.2 : 3));
           pt.fire -= dt * rate();
-          if (pt.kind === 'main' && pt.fire <= 0) { pt.fire = 2.8 + k * 0.3; fan(px + Math.cos(pt.aim) * 30, py + Math.sin(pt.aim) * 30, pt.aim, 3, 0.3, 160, 'c', 7); snd.enemyShot(px, true); pt.recoil = 0.25; }
-          if (pt.kind === 'sec' && pt.fire <= 0) { pt.fire = 1.2 + r() * 0.5; shoot(px, py, pt.aim, 230, 'o', 4); snd.enemyShot(px); }
+          if (pt.kind === 'main' && pt.fire <= 0) {
+            pt.fire = (b.phase2 ? 2.3 : 2.8) + k * 0.3;
+            const mx = px + Math.cos(pt.aim) * 48; const my = py + Math.sin(pt.aim) * 48;
+            fan(mx, my, pt.aim, 3, 0.3, 160, 'c', 7);
+            s.fx.push({ k: 'ring', x: mx, y: my, r: 3, max: 26, life: 0.3, t0: 0.3 });
+            s.smoke.push({ x: mx, y: my, r: 10, life: 0.8, max: 0.8, vy: 20 });
+            snd.enemyShot(px, true); pt.recoil = 0.25;
+          }
+          if (pt.kind === 'sec' && pt.fire <= 0) { pt.fire = 1.1 + r() * 0.5; fan(px, py, pt.aim, b.phase2 ? 2 : 1, 0.12, 230, 'o', 4); snd.enemyShot(px); }
           k += 1;
         }
         if (b.phase2) {
           b.fanT = (b.fanT ?? 1) - dt * rate();
-          if (b.fanT <= 0) { b.fanT = 2.2; b.alt = !b.alt; fan(b.x, b.y + 20, Math.PI / 2 + (b.alt ? 0.08 : -0.08), 11, 1.9, 150, 'p', 5); snd.enemyShot(b.x, true); }
+          if (b.fanT <= 0) { b.fanT = 2.1; b.alt = !b.alt; fan(b.x, b.y + 20, Math.PI / 2 + (b.alt ? 0.08 : -0.08), 11, 1.9, 150, 'p', 5); snd.enemyShot(b.x, true); }
         }
       },
       draw(b) {
         ctx.save(); ctx.translate(b.x, b.y);
-        const { len, beam } = b;
-        ctx.fillStyle = b.flash > 0 ? '#c8ccd2' : '#4e555e';
-        ctx.beginPath(); ctx.moveTo(0, -len / 2); ctx.quadraticCurveTo(beam / 2, -len * 0.3, beam / 2, -len * 0.08); ctx.lineTo(beam / 2, len * 0.4);
-        ctx.quadraticCurveTo(beam / 2, len / 2, 0, len / 2); ctx.quadraticCurveTo(-beam / 2, len / 2, -beam / 2, len * 0.4); ctx.lineTo(-beam / 2, -len * 0.08);
-        ctx.quadraticCurveTo(-beam / 2, -len * 0.3, 0, -len / 2); ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = '#2c3036'; ctx.lineWidth = 2; ctx.stroke();
-        ctx.fillStyle = '#8a7556'; // ponte in legno
-        ctx.beginPath(); ctx.moveTo(0, -len / 2 + 14); ctx.quadraticCurveTo(beam / 2 - 8, -len * 0.3, beam / 2 - 8, -len * 0.08); ctx.lineTo(beam / 2 - 8, len * 0.4); ctx.quadraticCurveTo(beam / 2 - 8, len / 2 - 8, 0, len / 2 - 8);
-        ctx.quadraticCurveTo(-beam / 2 + 8, len / 2 - 8, -beam / 2 + 8, len * 0.4); ctx.lineTo(-beam / 2 + 8, -len * 0.08); ctx.quadraticCurveTo(-beam / 2 + 8, -len * 0.3, 0, -len / 2 + 14); ctx.fill();
-        ctx.strokeStyle = 'rgba(0,0,0,0.18)'; ctx.lineWidth = 1; for (let x = -beam / 2 + 14; x < beam / 2 - 10; x += 6) { ctx.beginPath(); ctx.moveTo(x, -len * 0.3); ctx.lineTo(x, len * 0.42); ctx.stroke(); }
-        // sovrastruttura, fumaioli e plancia
-        ctx.fillStyle = '#6c747e'; ctx.fillRect(-26, -60, 52, 120);
-        ctx.fillStyle = '#7e8790'; ctx.fillRect(-18, -50, 36, 40);
-        ctx.fillStyle = '#2a2e33'; ctx.beginPath(); ctx.ellipse(0, 20, 12, 16, 0, 0, TAU); ctx.fill(); ctx.beginPath(); ctx.ellipse(0, 50, 10, 12, 0, 0, TAU); ctx.fill();
-        ctx.fillStyle = '#ff3340'; ctx.beginPath(); ctx.arc(0, -30, 5 + Math.sin(s.t * 6), 0, TAU); ctx.fill();
+        B.drawBowWave(ctx, b.len, b.beam, s.t);
+        drawBody(B.battleshipHull(b.len, b.beam), b);
         ctx.restore();
         drawParts(b);
       },
     },
     alanera: {
-      make: () => bossBase({ layer: 'air', y: -170, ty: 180, hp: 1600,
-        hits: [[0, 0, 36], [-70, 10, 26], [70, 10, 26], [-130, 14, 20], [130, 14, 20], [-180, 20, 14], [180, 20, 14]],
-        parts: [{ dx: -62, dy: 26, r: 15, hp: 60, kind: 'jet' }, { dx: 62, dy: 26, r: 15, hp: 60, kind: 'jet' }, { dx: -128, dy: 16, r: 14, hp: 60, kind: 'jet' }, { dx: 128, dy: 16, r: 14, hp: 60, kind: 'jet' }] }),
+      make: () => bossBase({ layer: 'air', y: -170, ty: 180, hp: 1900,
+        hits: [[0, 10, 36], [-70, 10, 26], [70, 10, 26], [-130, 4, 20], [130, 4, 20], [-180, 0, 14], [180, 0, 14]],
+        parts: B.ALANERA_JETS.map(([dx, dy]) => ({ dx, dy, r: 15, hp: 62, kind: 'jet' })) }),
       update(b, dt) {
         b.x = W / 2 + Math.sin(b.t * 0.4) * 70;
         b.y = b.ty + Math.sin(b.t * 0.9) * 22;
         const frac = b.hp / b.max;
         for (const pt of b.parts) {
-          if (pt.dead) { if (r() < dt * 14) s.smoke.push({ x: b.x + pt.dx, y: b.y + pt.dy, r: 8 + r() * 6, life: 0.9, max: 0.9, vy: 150 }); continue; }
+          if (pt.dead) { if (r() < dt * 14) s.smoke.push({ x: b.x + pt.dx, y: b.y + B.alaneraExhaustY(pt.dx), r: 8 + r() * 6, life: 0.9, max: 0.9, vy: -150 }); continue; }
           const px = b.x + pt.dx; const py = b.y + pt.dy;
           pt.fire -= dt * rate();
-          if (pt.fire <= 0) { pt.fire = 1.9 + r() * 0.5; shoot(px, py + 10, aimAt(px, py), 220, 'p', 5); snd.enemyShot(px); }
+          if (pt.fire <= 0) { pt.fire = 1.8 + r() * 0.5; shoot(px, py + 10, aimAt(px, py), 220, 'p', 5); snd.enemyShot(px); }
         }
         b.patT = (b.patT ?? 1.5) - dt * rate();
         if (frac > 0.6) {
-          if (b.patT <= 0) { b.patT = 2.2; fan(b.x, b.y + 30, aimAt(b.x, b.y), 7, 1.1, 170, 'o', 5); snd.enemyShot(b.x, true); }
+          if (b.patT <= 0) { b.patT = 2.1; fan(b.x, b.y + 30, aimAt(b.x, b.y), 7, 1.1, 170, 'o', 5); snd.enemyShot(b.x, true); }
         } else if (frac > 0.25) {
           b.spT = (b.spT ?? 0) - dt;
           if (b.spT <= 0) { b.spT = 0.1 / rate(); for (const k of [0, Math.PI]) shoot(b.x, b.y + 10, b.t * 2.4 + k, 140, 'c', 5); }
-          if (b.patT <= 0) { b.patT = 2.6; fan(b.x, b.y + 30, aimAt(b.x, b.y), 3, 0.25, 240, 'p', 6); }
+          if (b.patT <= 0) { b.patT = 2.4; fan(b.x, b.y + 30, aimAt(b.x, b.y), 3, 0.25, 240, 'p', 6); }
         } else {
-          if (b.patT <= 0) { b.patT = 1.4; b.alt = !b.alt; ring(b.x, b.y + 10, 24, 135, b.alt ? 0 : Math.PI / 24, 'p', 5); snd.enemyShot(b.x, true); }
+          if (b.patT <= 0) { b.patT = 1.3; b.alt = !b.alt; ring(b.x, b.y + 10, 24, 135, b.alt ? 0 : Math.PI / 24, 'p', 5); snd.enemyShot(b.x, true); }
           b.spT = (b.spT ?? 0) - dt;
-          if (b.spT <= 0) { b.spT = 0.9; fan(b.x, b.y + 30, aimAt(b.x, b.y), 3, 0.2, 260, 'y', 5); }
+          if (b.spT <= 0) { b.spT = 0.85; fan(b.x, b.y + 30, aimAt(b.x, b.y), 3, 0.2, 260, 'y', 5); }
         }
       },
       draw(b) {
+        const body = B.alaneraBody();
+        ctx.save(); ctx.translate(b.x + 52, b.y + 96); ctx.scale(0.8, 0.8); ctx.drawImage(body.dark, -body.w / 2, -body.h / 2); ctx.restore(); // ombra a terra
         ctx.save(); ctx.translate(b.x, b.y);
-        const hit = b.flash > 0 && Math.floor(s.t * 30) % 2 === 0;
-        ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.moveTo(30, 120); ctx.lineTo(-170 + 30, 150); ctx.lineTo(230, 150); ctx.closePath(); ctx.fill();
-        const gr = ctx.createLinearGradient(0, -40, 0, 50);
-        gr.addColorStop(0, hit ? '#fff' : '#3a3e48'); gr.addColorStop(1, hit ? '#ffd0d0' : '#16181e');
-        ctx.fillStyle = gr;
-        // tuttala a freccia: punta in basso (verso il giocatore)
-        ctx.beginPath(); ctx.moveTo(0, 56); ctx.lineTo(205, -6); ctx.lineTo(200, 14); ctx.lineTo(150, 30); ctx.lineTo(110, 18); ctx.lineTo(70, 34); ctx.lineTo(30, 20);
-        ctx.lineTo(0, 36); ctx.lineTo(-30, 20); ctx.lineTo(-70, 34); ctx.lineTo(-110, 18); ctx.lineTo(-150, 30); ctx.lineTo(-200, 14); ctx.lineTo(-205, -6); ctx.closePath();
-        ctx.moveTo(0, 56); ctx.lineTo(-205, -6); ctx.lineTo(0, -40); ctx.lineTo(205, -6); ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = RED; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-205, -6); ctx.lineTo(0, -40); ctx.lineTo(205, -6); ctx.stroke();
-        ctx.fillStyle = '#a8d8ef'; ctx.beginPath(); ctx.ellipse(0, 18, 9, 14, 0, 0, TAU); ctx.fill();
-        // luci rosse pulsanti
-        ctx.fillStyle = `rgba(255,51,64,${0.5 + 0.5 * Math.sin(s.t * 8)})`;
-        for (const x of [-150, -90, 90, 150]) { ctx.beginPath(); ctx.arc(x, 4, 3, 0, TAU); ctx.fill(); }
+        for (const pt of b.parts) if (!pt.dead) B.drawJetFlame(ctx, pt.dx, B.alaneraExhaustY(pt.dx) - 2, s.t, b.hp / b.max < 0.25 ? 1.4 : 1);
+        drawBody(body, b);
+        // luci di posizione lampeggianti
+        ctx.fillStyle = `rgba(255,51,64,${0.4 + 0.6 * Math.max(0, Math.sin(s.t * 7))})`;
+        for (const x of [-200, 200]) { ctx.beginPath(); ctx.arc(x, -8, 2.4, 0, TAU); ctx.fill(); }
         ctx.restore();
         drawParts(b);
       },
     },
   };
+  // corpo del boss gia' tradotto: sprite in cache, lampo bianco quando e' colpito
+  function drawBody(spr, b) {
+    ctx.drawImage(spr.c, -spr.w / 2, -spr.h / 2);
+    if (b.flash > 0) { ctx.globalAlpha = Math.min(0.5, b.flash * 3); ctx.drawImage(spr.white, -spr.w / 2, -spr.h / 2); ctx.globalAlpha = 1; }
+  }
   // raffica di n colpi ogni `every` secondi
   function stepBurst(obj, dt, n, gap, every, fire) {
     if (obj.burst > 0) {
@@ -733,39 +730,45 @@ export function createGame(canvas, hooks) {
   function drawParts(b) {
     for (const pt of b.parts) {
       const x = b.x + pt.dx; const y = b.y + pt.dy;
-      if (pt.dead) { ctx.fillStyle = '#1a1612'; ctx.beginPath(); ctx.arc(x, y, pt.r * 0.9, 0, TAU); ctx.fill(); ctx.fillStyle = `rgba(255,${100 + r() * 80},20,0.7)`; ctx.beginPath(); ctx.arc(x + (r() - 0.5) * 4, y + (r() - 0.5) * 4, pt.r * 0.35, 0, TAU); ctx.fill(); continue; }
       const fl = pt.flash > 0;
-      const rec = (pt.recoil || 0) * 20;
-      if (pt.kind === 'main' && b.id === 'mammut') {
-        const spr = A.tankTurret('#5f6c44');
-        ctx.save(); ctx.translate(x, y); ctx.rotate(pt.aim - Math.PI / 2);
-        ctx.fillStyle = '#22241c'; ctx.fillRect(-9, 18 - rec, 5, 40); ctx.fillRect(4, 18 - rec, 5, 40);
-        ctx.fillStyle = fl ? '#fff' : '#5f6c44'; ctx.beginPath(); ctx.ellipse(0, 0, 26, 30, 0, 0, TAU); ctx.fill();
-        ctx.strokeStyle = 'rgba(0,0,0,0.4)'; ctx.lineWidth = 2; ctx.stroke();
-        ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.arc(-8, -10, 6, 0, TAU); ctx.fill();
-        ctx.restore();
-        void spr;
-      } else if (pt.kind === 'main') {
-        const spr = A.shipTurret(1.7, 3, '#7a828c');
-        A.blit(ctx, spr, x, y, { rot: pt.aim - Math.PI / 2, flash: fl });
-      } else if (pt.kind === 'sec' || pt.kind === 'aa') {
-        A.blit(ctx, A.shipTurret(0.9, 2, '#8a929c'), x, y, { rot: pt.aim - Math.PI / 2, flash: fl });
-      } else if (pt.kind === 'mg' || pt.kind === 'turret') {
-        ctx.save(); ctx.translate(x, y); ctx.rotate(pt.aim - Math.PI / 2);
-        ctx.fillStyle = '#1a1a1a'; ctx.fillRect(-1.5, 4, 3, 16);
-        ctx.fillStyle = fl ? '#fff' : (pt.kind === 'turret' ? '#a8d8ef' : '#4e583a'); ctx.beginPath(); ctx.arc(0, 0, pt.r * 0.8, 0, TAU); ctx.fill();
-        ctx.strokeStyle = '#222'; ctx.lineWidth = 1.5; ctx.stroke();
-        ctx.restore();
-      } else if (pt.kind === 'island') {
-        A.drawIsland(ctx, x, y, 80, fl);
-      } else if (pt.kind === 'engine' || pt.kind === 'jet') {
-        ctx.fillStyle = fl ? '#fff' : '#20241c'; ctx.beginPath(); ctx.ellipse(x, y, pt.r * 0.6, pt.r * 1.2, 0, 0, TAU); ctx.fill();
-        if (pt.kind === 'engine') {
-          ctx.strokeStyle = `rgba(230,230,230,${0.35 + 0.3 * Math.sin(s.t * 50 + pt.dx)})`; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.moveTo(x - 13, y + pt.r + 2); ctx.lineTo(x + 13, y + pt.r + 2); ctx.stroke();
+      if (pt.dead) {
+        if (pt.kind === 'engine' || pt.kind === 'jet') { // motore in fiamme
+          ctx.fillStyle = 'rgba(15,12,10,0.75)'; ctx.beginPath(); ctx.ellipse(x, y, pt.r * 0.55, pt.r * 0.9, 0, 0, TAU); ctx.fill();
         } else {
-          ctx.fillStyle = `rgba(255,${150 + r() * 80},60,0.8)`; ctx.beginPath(); ctx.ellipse(x, y - pt.r - 4, 4, 6 + r() * 4, 0, 0, TAU); ctx.fill();
+          if (pt.kind === 'aa') A.blit(ctx, B.sponson(), x, y);
+          const w = B.wreck(pt.r); ctx.drawImage(w.c, x - w.w / 2, y - w.h / 2);
         }
+        ctx.fillStyle = `rgba(255,${110 + r() * 90},20,0.8)`; ctx.beginPath(); ctx.arc(x + (r() - 0.5) * 4, y + (r() - 0.5) * 4, pt.r * (0.25 + r() * 0.2), 0, TAU); ctx.fill();
+        continue;
+      }
+      const rec = (pt.recoil || 0) * 24;
+      const rot = pt.aim - Math.PI / 2;
+      if (pt.kind === 'main' && b.id === 'mammut') {
+        const br = B.mammutBarrel();
+        ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+        ctx.drawImage(br.c, -br.w / 2, 66 - rec - br.h / 2);
+        ctx.restore();
+        A.blit(ctx, B.mammutTurret(), x, y, { rot, flash: fl });
+      } else if (pt.kind === 'main') {
+        ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.translate(0, -rec * 0.4);
+        const t = B.bigTurret(); ctx.drawImage(fl ? t.white : t.c, -t.w / 2, -t.h / 2 + 3);
+        ctx.restore();
+      } else if (pt.kind === 'sec') {
+        A.blit(ctx, B.dpTurret(1.15), x, y, { rot, flash: fl });
+      } else if (pt.kind === 'aa') {
+        A.blit(ctx, B.sponson(), x, y);
+        A.blit(ctx, B.dpTurret(1), x, y, { rot, flash: fl });
+      } else if (pt.kind === 'mg') {
+        A.blit(ctx, B.mgCupola(), x, y, { rot, flash: fl });
+      } else if (pt.kind === 'turret') {
+        A.blit(ctx, B.bubbleTurret(), x, y, { rot, flash: fl });
+      } else if (pt.kind === 'island') {
+        const isl = B.carrierIsland(84);
+        ctx.drawImage(fl ? isl.white : isl.c, x - isl.w / 2, y - isl.h / 2);
+      } else if (pt.kind === 'engine' || pt.kind === 'jet') {
+        if (fl) { ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.beginPath(); ctx.ellipse(x, y, pt.r * 0.6, pt.r * 1.1, 0, 0, TAU); ctx.fill(); }
+        // motore danneggiato: fumo che esce prima di saltare
+        if (pt.hp < pt.max * 0.5 && r() < 0.3) s.smoke.push({ x: x + (r() - 0.5) * 6, y, r: 4 + r() * 3, life: 0.6, max: 0.6, vy: -120 });
       }
       pt.recoil = Math.max(0, (pt.recoil || 0) - 0.016);
     }
@@ -799,8 +802,8 @@ export function createGame(canvas, hooks) {
         for (const h of b.hits) explode(b.x + h[0], b.y + h[1], 2.2, false);
         if (b.layer === 'sea') splash(b.x, b.y);
         s.flash = 0.6; s.flashColor = '#fff2c0'; s.shake = 1;
-        dropPickup(b.x - 30, b.y, 'P'); dropPickup(b.x + 30, b.y, 'B');
-        if (s.idx === 2 || s.idx === 4) dropPickup(b.x, b.y + 30, 'U');
+        dropPickup(b.x, b.y, s.p.power < MAX_POWER ? 'P' : 'B');
+        if (s.idx === 2) dropPickup(b.x, b.y + 30, 'U');
         for (let i = 0; i < 8; i++) dropMedal(b.x + (r() - 0.5) * 160, b.y + (r() - 0.5) * 100);
         s.boss = null;
         startClear();
@@ -987,6 +990,10 @@ export function createGame(canvas, hooks) {
     P.tilt += (clamp(vx / 400, -1, 1) - P.tilt) * Math.min(1, dt * 8);
     snd.engineThrottle(Math.abs(P.tilt) + (ay < 0 ? 0.6 : 0));
     if (['play', 'warn', 'boss'].includes(s.phase) || (s.phase === 'intro' && s.phaseT > 1.6)) fireWeapons(dt);
+    if (P.power === MAX_POWER && ['play', 'warn', 'boss'].includes(s.phase)) {
+      P.maxT -= dt;
+      if (P.maxT <= 0) { P.power = MAX_POWER - 1; s.texts.push({ text: 'POTENZA IN CALO', x: P.x, y: P.y - 50, life: 1.2, color: '#ff6a6a', big: true }); snd.shieldHit(); }
+    }
   }
 
   function updateClouds(dt) {
@@ -1075,7 +1082,13 @@ export function createGame(canvas, hooks) {
     for (const b of s.ebul) {
       b.x += b.vx * dt; b.y += b.vy * dt;
       if (b.x < -20 || b.x > W + 20 || b.y < -20 || b.y > H + 20) { b.dead = true; continue; }
-      if (P.alive && dist2(b.x, b.y, P.x, P.y - 2) < (b.r * 0.7 + hitR) ** 2) { b.dead = true; hurtPlayer(); }
+      if (P.alive && dist2(b.x, b.y, P.x, P.y - 2) < (b.r * 0.7 + hitR) ** 2) { b.dead = true; hurtPlayer(); continue; }
+      // i gregari fanno da scudo ma cadono al primo colpo
+      if (P.alive && P.wing) {
+        for (const w of wingPos()) {
+          if (P.wings[w.i] && dist2(b.x, b.y, w.x, w.y) < (b.r * 0.7 + 9) ** 2) { b.dead = true; wingDown(w); break; }
+        }
+      }
     }
     s.ebul = s.ebul.filter((b) => !b.dead);
 
@@ -1349,7 +1362,7 @@ export function createGame(canvas, hooks) {
     if (P.inv > 0 && Math.floor(s.t * 20) % 2 && !s.bombFx) return;
     const spr = A.playerSprite(s.plane.id);
     const sx = 1 - Math.abs(P.tilt) * 0.22;
-    if (P.wing) for (const w of wingPos()) { A.blit(ctx, A.playerSprite(s.plane.id, true), w.x, w.y, { alt: 18, sx }); A.drawProps(ctx, s.plane.id, w.x, w.y, s.t, 0.55, sx); }
+    if (P.wing) for (const w of wingPos()) if (P.wings[w.i]) { A.blit(ctx, A.playerSprite(s.plane.id, true), w.x, w.y, { alt: 18, sx }); A.drawProps(ctx, s.plane.id, w.x, w.y, s.t, 0.55, sx); }
     // fiamme degli scarichi quando si sale
     A.blit(ctx, spr, P.x, P.y, { alt: 34, sx });
     A.drawProps(ctx, s.plane.id, P.x, P.y, s.t, 1, sx);
@@ -1417,11 +1430,18 @@ export function createGame(canvas, hooks) {
     // potenza, scudo, gregari
     A.text(ctx, 'POT', W - 108, H - 44, '#ff6a6a', 7);
     for (let i = 0; i < MAX_POWER; i++) {
-      ctx.fillStyle = i < P.power ? '#ff3340' : 'rgba(255,255,255,0.18)'; ctx.fillRect(W - 108 + i * 24, H - 30, 20, 12);
+      ctx.fillStyle = i < P.power ? '#ff3340' : 'rgba(255,255,255,0.18)';
+      if (i === MAX_POWER - 1 && P.power === MAX_POWER) {
+        // la quarta tacca si svuota: quando finisce si torna a potenza 3
+        const k = clamp(P.maxT / MAX_POWER_TIME, 0, 1);
+        ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(W - 108 + i * 24, H - 30, 20, 12);
+        ctx.fillStyle = k < 0.25 && Math.sin(s.t * 14) > 0 ? '#fff' : '#ff3340';
+        ctx.fillRect(W - 108 + i * 24, H - 30, 20 * k, 12);
+      } else ctx.fillRect(W - 108 + i * 24, H - 30, 20, 12);
       ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.strokeRect(W - 108 + i * 24, H - 30, 20, 12);
     }
-    if (P.shield > 0) A.text(ctx, `S${P.shield > 1 ? 'x2' : ''}`, W - 140, H - 30, '#24d8ff', 9);
-    if (P.wing) A.text(ctx, 'G', W - 160, H - 30, '#3ddc6a', 9);
+    if (P.shield > 0) A.text(ctx, 'S', W - 140, H - 30, '#24d8ff', 9);
+    if (P.wing) A.text(ctx, P.wings[0] && P.wings[1] ? 'G2' : 'G', W - 172, H - 30, '#3ddc6a', 9);
     if (s.medalChain > 1) A.text(ctx, `MEDAGLIE x${s.medalChain}`, W / 2, H - 22, '#ffe680', 8, 'center');
     // barra del boss
     const b = s.boss;
@@ -1523,6 +1543,6 @@ export function createGame(canvas, hooks) {
     stop() { loop.stop(); },
     destroy() { loop.stop(); input.destroy(); pointers.destroy(); snd.stopAll(); },
     // solo per le prove automatiche (screenshot e simulazioni): non cambia nulla nel gioco
-    _test: { s, jump(idx, t) { s.idx = idx; s.boss = null; s.foes = []; s.ebul = []; startLevel(false); s.phase = 'play'; s.levelT = t; }, boss() { s.levelT = lvl().time; }, step(dt) { update(dt); }, bomb: useBomb },
+    _test: { s, draw: () => render(), jump(idx, t) { s.idx = idx; s.boss = null; s.foes = []; s.ebul = []; startLevel(false); s.phase = 'play'; s.levelT = t; }, boss() { s.levelT = lvl().time; }, step(dt) { update(dt); }, bomb: useBomb },
   };
 }

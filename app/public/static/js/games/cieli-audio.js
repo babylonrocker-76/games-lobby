@@ -1,4 +1,4 @@
-// CIELI DI FUOCO - effetti sonori e colonna sonora, tutti sintetizzati al volo con Web Audio
+// ASSO DEI CIELI - effetti sonori e colonna sonora, tutti sintetizzati al volo con Web Audio
 // (nessun file audio). Catena: voci -> compressore -> uscita, con riverbero ed eco come mandate.
 // Ogni livello ha il suo brano (marcia, mare, deserto, Pacifico, assalto finale) e i boss il loro.
 // Ogni suono ha un limite di ripetizione: le raffiche non diventano mai un muro di rumore.
