@@ -1,6 +1,6 @@
 import { api, el, fmt, toast, initCsrf } from './common.js';
 import { bindMusicToggle, pauseForGame, resumeAfterGame } from './music.js?v=6';
-import { GAME_MODULES } from './games/index.js?v=11';
+import { GAME_MODULES } from './games/index.js?v=12';
 import { wantsTouchPad, mountTouchPad } from './touch-pad.js?v=3';
 
 const $ = (id) => document.getElementById(id);
