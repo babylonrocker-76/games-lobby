@@ -22,7 +22,7 @@ services:
   # docker-compose.traefik.yml.
   proxy:
     <<: *hardening
-    image: nginxinc/nginx-unprivileged:1.27-alpine
+    image: nginxinc/nginx-unprivileged:1.30-alpine
     read_only: true
     tmpfs:
       - /tmp:size=64m,uid=101,gid=101
