@@ -15,7 +15,8 @@
 // RINFORZI: CONTRATTACCO, multiball a 3 con jackpot sulla rampa e sul carro.
 import { createLoop, Input, glow, noGlow, bindPointers, buzz } from './engine.js';
 import { createWarAudio } from './fronte-audio.js?v=2';
-import { createSkyBattle, drawSkyScene, drawPlayerPlane } from './fronte-cielo.js?v=1';
+import { createSkyBattle, drawSkyScene } from './fronte-cielo.js?v=1';
+import { POSTER_H, seeded, cachedLayer, fitFont, drawLogo, drawPlate, drawCabinet, cabinetLayout, scanlines, vignette, throttled } from './pinball-poster.js?v=1';
 
 export const SIZE = Object.freeze({ w: 450, h: 800 });
 // pulsantiera touch sotto lo schermo (play.js): ogni tasto simula un tasto della tastiera
@@ -728,126 +729,259 @@ function drawFortressScene(ctx, t) {
   FLIPPERS.forEach((f, i) => drawFlipper(ctx, f, Math.sin(t * 4 + i * 2) > 0.6 ? f.up : f.rest, false));
 }
 
-// carro armato visto di lato (locandina)
-function drawTankSide(ctx, x, y, sc, t, fire) {
+// ------------------------------ locandina -----------------------------------------
+// locandina orizzontale per le schede della lobby e i cabinati della sala:
+// la valle di Kastra al tramonto sotto le bombe e, a destra, il cabinato del flipper
+const FORT_X = 0.5; // posizione della fortezza nello spazio libero a sinistra (frazione)
+function paintValley(g, W, H) {
+  const r = seeded(21);
+  const L = cabinetLayout(W);
+  // cielo al tramonto, arrossato dagli incendi
+  const sky = g.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#0a0a1e'); sky.addColorStop(0.32, '#2a1236'); sky.addColorStop(0.55, '#8a2a1c');
+  sky.addColorStop(0.68, '#ff8a2a'); sky.addColorStop(0.75, '#5a1a0c'); sky.addColorStop(1, '#0c0706');
+  g.fillStyle = sky; g.fillRect(0, 0, W, H);
+  // sole basso dietro le montagne
+  const sx = L.left * 0.2; const sy = H * 0.64;
+  const sun = g.createRadialGradient(sx, sy, 2, sx, sy, 90);
+  sun.addColorStop(0, 'rgba(255,240,190,1)'); sun.addColorStop(0.12, 'rgba(255,190,90,0.9)'); sun.addColorStop(0.4, 'rgba(255,110,40,0.35)'); sun.addColorStop(1, 'rgba(255,80,20,0)');
+  g.fillStyle = sun; g.fillRect(0, 0, W, H);
+  // stelle nella parte alta
+  for (let i = 0; i < 90; i++) { g.globalAlpha = 0.2 + r() * 0.5; g.fillStyle = '#fff'; g.fillRect(r() * W, r() * H * 0.3, 0.5, 0.5); }
+  g.globalAlpha = 1;
+  // nuvole lunghe illuminate da sotto
+  for (let i = 0; i < 9; i++) {
+    const cx = r() * W; const cy = H * (0.22 + r() * 0.3); const cw = 40 + r() * 90; const ch = 3 + r() * 5;
+    g.fillStyle = 'rgba(40,14,30,0.75)'; g.beginPath(); g.ellipse(cx, cy, cw, ch, 0, 0, TAU); g.fill();
+    g.fillStyle = `rgba(255,${120 + r() * 60},60,${0.25 + r() * 0.25})`; g.beginPath(); g.ellipse(cx + 4, cy + ch * 0.55, cw * 0.85, ch * 0.4, 0, 0, TAU); g.fill();
+  }
+  // tre catene di montagne, sempre piu' scure e vicine
+  const ridge = (base, amp, col, seed, rough) => {
+    const rr = seeded(seed);
+    g.fillStyle = col; g.beginPath(); g.moveTo(0, H);
+    let y = base;
+    for (let x = 0; x <= W + 8; x += 6) { y += (rr() - 0.5) * rough; y = Math.max(base - amp, Math.min(base + amp * 0.4, y)); g.lineTo(x, y); }
+    g.lineTo(W, H); g.closePath(); g.fill();
+  };
+  ridge(H * 0.6, 22, '#4a1c22', 3, 9);
+  ridge(H * 0.67, 16, '#2a1016', 5, 7);
+  // collina della fortezza
+  const fx = L.left * FORT_X; const fy = H * 0.6;
+  g.fillStyle = '#160a0c';
+  g.beginPath(); g.moveTo(0, H); g.lineTo(0, H * 0.78);
+  g.bezierCurveTo(fx - 70, H * 0.74, fx - 40, fy + 8, fx, fy + 6);
+  g.bezierCurveTo(fx + 40, fy + 8, fx + 70, H * 0.76, W, H * 0.8); g.lineTo(W, H); g.closePath(); g.fill();
+  // la fortezza in controluce
+  g.fillStyle = '#0c0607';
+  g.fillRect(fx - 34, fy - 12, 68, 20);
+  for (let x = fx - 34; x < fx + 34; x += 5) g.fillRect(x, fy - 15, 3, 3);
+  for (const [tx, th, tw] of [[-34, 30, 12], [-12, 40, 14], [14, 34, 12], [34, 26, 11]]) {
+    g.fillRect(fx + tx - tw / 2, fy - th, tw, th);
+    for (let x = fx + tx - tw / 2; x < fx + tx + tw / 2; x += 4) g.fillRect(x, fy - th - 3, 2.4, 3);
+  }
+  g.fillRect(fx - 13, fy - 52, 1, 14); // asta della bandiera
+  // filo spinato e trincea in primo piano
+  g.fillStyle = '#080404'; g.fillRect(0, H * 0.9, W, H * 0.1);
+  g.strokeStyle = 'rgba(30,18,14,1)'; g.lineWidth = 0.7;
+  for (let x = 4; x < W; x += 16) { g.beginPath(); g.moveTo(x, H * 0.9); g.lineTo(x + 1, H * 0.86); g.stroke(); }
+  g.beginPath();
+  for (let x = 0; x < W; x += 2) g.lineTo(x, H * 0.875 + Math.sin(x * 0.9) * 1.2);
+  g.stroke();
+}
+
+// bombardiere della Legione di Ferro visto di lato, in controluce
+function drawBomberSide(ctx, x, y, sc, t) {
   ctx.save(); ctx.translate(x, y); ctx.scale(sc, sc);
-  ctx.fillStyle = '#0c0d08'; ctx.strokeStyle = 'rgba(255,120,40,0.55)'; ctx.lineWidth = 1.5;
-  ctx.beginPath(); ctx.moveTo(-46, 0); ctx.lineTo(-38, -14); ctx.lineTo(40, -14); ctx.lineTo(50, 0); ctx.lineTo(40, 12); ctx.lineTo(-38, 12); ctx.closePath(); ctx.fill(); ctx.stroke();
-  ctx.fillRect(-20, -30, 38, 18); ctx.strokeRect(-20, -30, 38, 18);
-  ctx.save(); ctx.rotate(-0.12); ctx.fillRect(10, -26, 54, 6); ctx.strokeRect(10, -26, 54, 6); ctx.restore();
-  ctx.fillStyle = '#20221a';
-  for (let k = -36; k <= 36; k += 12) { ctx.beginPath(); ctx.arc(k, 4, 5, 0, TAU); ctx.fill(); }
+  ctx.fillStyle = '#140a0a';
+  ctx.beginPath(); ctx.moveTo(-20, 0); ctx.quadraticCurveTo(-20, -4, -12, -4); ctx.lineTo(14, -3); ctx.lineTo(20, -10); ctx.lineTo(23, -10);
+  ctx.lineTo(22, -1); ctx.lineTo(16, 2); ctx.lineTo(-14, 3); ctx.quadraticCurveTo(-20, 3, -20, 0); ctx.fill();
+  ctx.fillRect(-6, -1, 14, 2.2); // ala
+  ctx.fillRect(-4, -0.5, 4, 3); ctx.fillRect(3, -0.5, 4, 3); // motori
+  // luce del tramonto sulla pancia
+  ctx.strokeStyle = 'rgba(255,140,60,0.7)'; ctx.lineWidth = 0.6;
+  ctx.beginPath(); ctx.moveTo(-18, 2); ctx.lineTo(15, 1.6); ctx.stroke();
+  ctx.strokeStyle = `rgba(200,200,200,${0.3 + 0.2 * Math.sin(t * 50)})`; ctx.lineWidth = 0.5;
+  ctx.beginPath(); ctx.moveTo(-2, -3); ctx.lineTo(-2, 5); ctx.moveTo(5, -3); ctx.lineTo(5, 5); ctx.stroke();
+  ctx.fillStyle = Math.floor(t * 3 + x) % 2 ? RED : '#4a1010'; ctx.fillRect(-1, 1, 1.2, 1.2);
+  ctx.restore();
+}
+
+// carro della Brigata Falco in primo piano
+function drawTankPoster(ctx, x, y, sc, t, fire) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(sc, sc);
+  // cingoli
+  ctx.fillStyle = '#121208';
+  ctx.beginPath(); ctx.moveTo(-30, 2); ctx.lineTo(28, 2); ctx.quadraticCurveTo(36, 2, 32, 10); ctx.lineTo(-28, 10); ctx.quadraticCurveTo(-36, 6, -30, 2); ctx.fill();
+  ctx.fillStyle = '#2c2a1c';
+  for (let k = -24; k <= 24; k += 8) { ctx.beginPath(); ctx.arc(k, 6.5, 3, 0, TAU); ctx.fill(); }
+  ctx.strokeStyle = 'rgba(255,160,80,0.35)'; ctx.lineWidth = 0.5;
+  for (let k = -28; k <= 30; k += 3) { const kk = k + ((t * 12) % 3); ctx.beginPath(); ctx.moveTo(kk, 9.6); ctx.lineTo(kk + 1, 10.4); ctx.stroke(); }
+  // scafo
+  const hull = ctx.createLinearGradient(0, -8, 0, 3);
+  hull.addColorStop(0, '#8a8a52'); hull.addColorStop(0.4, '#4e5030'); hull.addColorStop(1, '#22231a');
+  ctx.fillStyle = hull;
+  ctx.beginPath(); ctx.moveTo(-32, 2); ctx.lineTo(-28, -6); ctx.lineTo(26, -6); ctx.lineTo(34, 2); ctx.closePath(); ctx.fill();
+  // torretta e cannone
+  ctx.fillStyle = '#5a5c38';
+  ctx.beginPath(); ctx.moveTo(-14, -6); ctx.lineTo(-11, -15); ctx.lineTo(10, -15); ctx.lineTo(14, -6); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#3a3c24'; ctx.fillRect(10, -12.5, 30, 2.6); ctx.fillRect(38, -13.2, 4, 4);
+  ctx.fillStyle = '#6e7044'; ctx.fillRect(-8, -18, 8, 3);
+  // controluce del tramonto sui bordi
+  ctx.strokeStyle = 'rgba(255,170,90,0.75)'; ctx.lineWidth = 0.6;
+  ctx.beginPath(); ctx.moveTo(-28, -6); ctx.lineTo(26, -6); ctx.moveTo(-11, -15); ctx.lineTo(10, -15); ctx.moveTo(10, -12.5); ctx.lineTo(40, -12.5); ctx.stroke();
+  // emblema della brigata
+  ctx.fillStyle = FIRE;
+  ctx.beginPath(); ctx.moveTo(-4, -12); ctx.lineTo(0, -9); ctx.lineTo(4, -12); ctx.lineTo(4, -10); ctx.lineTo(0, -7); ctx.lineTo(-4, -10); ctx.closePath(); ctx.fill();
   if (fire > 0) {
-    ctx.save(); glow(ctx, GOLD, 30); ctx.fillStyle = `rgba(255,220,120,${fire})`;
-    ctx.beginPath(); ctx.arc(70, -31, 10 * fire + 4, 0, TAU); ctx.fill(); noGlow(ctx); ctx.restore();
+    const g = ctx.createRadialGradient(46, -11, 0, 46, -11, 16 * fire + 4);
+    g.addColorStop(0, `rgba(255,250,210,${fire})`); g.addColorStop(0.4, `rgba(255,170,60,${fire * 0.8})`); g.addColorStop(1, 'rgba(255,90,20,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(46, -11, 16 * fire + 4, 0, TAU); ctx.fill();
   }
   ctx.restore();
 }
 
-// locandina orizzontale per le schede della lobby e i cabinati della sala
-function drawPoster(ctx, w, h, t) {
-  // cielo notturno in fiamme
-  const sky = ctx.createLinearGradient(0, 0, 0, h);
-  sky.addColorStop(0, '#07060c'); sky.addColorStop(0.55, '#2a0f0a'); sky.addColorStop(0.8, '#5a1e08'); sky.addColorStop(1, '#120a06');
-  ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h);
+// scoppio della contraerea: lampo e nuvoletta nera che si allarga
+function drawFlakBurst(ctx, x, y, ph) {
+  if (ph < 0.12) {
+    const rr = 3 + ph * 60;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, rr);
+    g.addColorStop(0, 'rgba(255,245,200,0.95)'); g.addColorStop(0.5, 'rgba(255,150,50,0.6)'); g.addColorStop(1, 'rgba(255,80,20,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, rr, 0, TAU); ctx.fill();
+  }
+  ctx.fillStyle = `rgba(24,14,16,${0.4 * (1 - ph)})`;
+  for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.arc(x + Math.cos(i * 1.7) * (1 + ph * 6), y + Math.sin(i * 2.3) * (1 + ph * 3), 1.2 + ph * 3.5, 0, TAU); ctx.fill(); }
+}
+
+// vetro dipinto della testata
+function drawBackglass(g, w, h, t) {
+  const sky = g.createLinearGradient(0, 0, 0, h);
+  sky.addColorStop(0, '#1a0c24'); sky.addColorStop(0.55, '#a8361a'); sky.addColorStop(0.8, '#ffb050'); sky.addColorStop(1, '#3a1208');
+  g.fillStyle = sky; g.fillRect(0, 0, w, h);
   // fasci dei riflettori
+  g.save(); g.globalCompositeOperation = 'lighter';
+  for (const [bx, ph] of [[w * 0.2, 0], [w * 0.8, 2]]) {
+    const a = -Math.PI / 2 + Math.sin(t * 0.7 + ph) * 0.5;
+    g.fillStyle = 'rgba(255,240,200,0.14)';
+    g.beginPath(); g.moveTo(bx, h); g.lineTo(bx + Math.cos(a - 0.07) * h * 1.5, h + Math.sin(a - 0.07) * h * 1.5); g.lineTo(bx + Math.cos(a + 0.07) * h * 1.5, h + Math.sin(a + 0.07) * h * 1.5); g.closePath(); g.fill();
+  }
+  g.restore();
+  // fortezza in controluce
+  g.fillStyle = '#120808';
+  g.beginPath(); g.moveTo(0, h); g.lineTo(0, h * 0.85); g.quadraticCurveTo(w / 2, h * 0.62, w, h * 0.85); g.lineTo(w, h); g.fill();
+  const fx = w * 0.5; const fy = h * 0.74;
+  g.fillRect(fx - w * 0.16, fy - h * 0.1, w * 0.32, h * 0.12);
+  for (const [dx, hh] of [[-0.16, 0.2], [-0.05, 0.26], [0.06, 0.22], [0.16, 0.18]]) g.fillRect(fx + dx * w - w * 0.025, fy - hh * h, w * 0.05, hh * h);
+  for (let k = 0; k < 3; k++) drawBomberSide(g, ((t * 14 + k * 40) % (w + 40)) - 20, h * (0.38 + (k % 2) * 0.08), w / 240, t);
+  g.save();
+  const logo = 'FRONTE DI FUOCO';
+  const ls = fitFont(g, logo, w * 0.92, h * 0.16);
+  g.textAlign = 'center'; g.textBaseline = 'top';
+  g.fillStyle = '#200800'; g.fillText(logo, w / 2 + 1, h * 0.07 + 1);
+  glow(g, FIRE, 6);
+  const gr = g.createLinearGradient(0, h * 0.07, 0, h * 0.07 + ls);
+  gr.addColorStop(0, '#fff6c0'); gr.addColorStop(1, '#ff4a10');
+  g.fillStyle = gr; g.fillText(logo, w / 2, h * 0.07);
+  noGlow(g); g.restore();
+}
+
+// titolo in alto a sinistra con la targhetta del sottotitolo
+function paintTitle(g, W, H) {
+  const L = cabinetLayout(W);
+  const avail = L.left - 10;
+  const fs = Math.min(24, avail / 8.3);
+  const ty = 12 + fs;
+  // velo scuro dietro al titolo
+  g.save(); g.translate(L.left * 0.35, ty * 0.6); g.scale(1, 0.45);
+  const veil = g.createRadialGradient(0, 0, 0, 0, 0, L.left * 0.85);
+  veil.addColorStop(0, 'rgba(6,4,12,0.6)'); veil.addColorStop(1, 'rgba(6,4,12,0)');
+  g.fillStyle = veil; g.fillRect(-L.left, -L.left, L.left * 2, L.left * 2);
+  g.restore();
+  drawLogo(g, ['FRONTE', 'DI FUOCO'], 9, ty, fs, {
+    depth: '#2a0800', edge: '#140400', glow: FIRE, top: '#fffbe0', mid: '#ffd060', mid2: '#ffa020', bot: '#ff3a10',
+  });
+  drawPlate(g, 'FLIPPER DI GUERRA A DUE PIANI', 9, ty + fs * 1.28 + fs * 0.45, avail, 7, AMBER);
+  vignette(g, W, H);
+  const k = g.getTransform().d;
+  scanlines(g, W * k, H * k, k);
+}
+
+const POSTER_DMD = [
+  { text: 'MAELSTROM' }, { score: 3420000 }, { text: '6 PALLINE!', blink: true }, { text: 'BATTAGLIA AEREA  BOSS COLOSSO' },
+];
+
+function drawPoster(ctx, w, h, t) {
+  if (throttled(ctx, t)) return;
+  const k = h / POSTER_H; const W = w / k; const H = POSTER_H;
+  ctx.save();
+  ctx.drawImage(cachedLayer('fronte-valle', w, h, paintValley), 0, 0);
+  ctx.scale(k, k);
+  const L = cabinetLayout(W);
+  const fx = L.left * FORT_X; const fy = H * 0.6;
+  // riflettori della fortezza
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
-  for (const [bx, ph] of [[w * 0.12, 0], [w * 0.4, 1.7], [w * 0.62, 3.1]]) {
-    const a = -Math.PI / 2 + Math.sin(t * 0.5 + ph) * 0.55;
-    const len = h * 1.4;
-    const g = ctx.createLinearGradient(bx, h, bx + Math.cos(a) * len, h + Math.sin(a) * len);
-    g.addColorStop(0, 'rgba(255,240,200,0.16)'); g.addColorStop(1, 'rgba(255,240,200,0)');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(bx, h);
-    ctx.lineTo(bx + Math.cos(a - 0.06) * len, h + Math.sin(a - 0.06) * len);
-    ctx.lineTo(bx + Math.cos(a + 0.06) * len, h + Math.sin(a + 0.06) * len); ctx.closePath(); ctx.fill();
+  for (const [bx, ph] of [[fx - 34, 0], [fx + 34, 1.9], [fx - 12, 3.4]]) {
+    const a = -Math.PI / 2 + Math.sin(t * 0.45 + ph) * 0.6;
+    const len = 200;
+    const g = ctx.createLinearGradient(bx, fy - 28, bx + Math.cos(a) * len, fy - 28 + Math.sin(a) * len);
+    g.addColorStop(0, 'rgba(255,244,210,0.22)'); g.addColorStop(1, 'rgba(255,244,210,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(bx, fy - 28);
+    ctx.lineTo(bx + Math.cos(a - 0.05) * len, fy - 28 + Math.sin(a - 0.05) * len);
+    ctx.lineTo(bx + Math.cos(a + 0.05) * len, fy - 28 + Math.sin(a + 0.05) * len); ctx.closePath(); ctx.fill();
   }
   ctx.restore();
-  // colline e fortezza in controluce
-  ctx.fillStyle = '#140b08';
-  ctx.beginPath(); ctx.moveTo(0, h * 0.78);
-  for (let x = 0; x <= w; x += w / 20) ctx.lineTo(x, h * (0.7 - 0.12 * Math.sin((x / w) * Math.PI * 1.2) + 0.03 * Math.sin(x * 0.07)));
-  ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath(); ctx.fill();
-  const fx = w * 0.38; const fy = h * 0.6;
-  ctx.fillStyle = '#0c0706';
-  ctx.fillRect(fx - h * 0.2, fy - h * 0.1, h * 0.4, h * 0.12);
-  for (let k = -2; k <= 2; k++) ctx.fillRect(fx + k * h * 0.09 - h * 0.025, fy - h * (k % 2 ? 0.17 : 0.21), h * 0.05, h * 0.12);
-  // finestre accese
-  for (let k = -3; k <= 3; k++) { ctx.fillStyle = (Math.floor(t * 2 + k) % 3) ? '#ff8a30' : '#3a1a08'; ctx.fillRect(fx + k * h * 0.05, fy - h * 0.06, 2, 3); }
-  // lampi d'esplosione sull'orizzonte
-  for (let k = 0; k < 4; k++) {
-    const ph = (t * 0.7 + k * 0.37) % 1;
-    if (ph < 0.25) {
-      const ex = w * (0.06 + k * 0.17); const ey = h * (0.66 - 0.04 * (k % 2));
-      const rr = h * (0.05 + ph * 0.5);
-      const g = ctx.createRadialGradient(ex, ey, 0, ex, ey, rr);
-      g.addColorStop(0, `rgba(255,240,180,${1 - ph * 4})`); g.addColorStop(0.4, `rgba(255,120,30,${0.8 - ph * 3})`); g.addColorStop(1, 'rgba(120,20,0,0)');
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ex, ey, rr, 0, TAU); ctx.fill();
-    }
+  // finestre accese e bandiera della Legione
+  for (let i = 0; i < 9; i++) {
+    ctx.fillStyle = Math.sin(t * 2 + i * 1.9) > -0.2 ? '#ffb040' : '#3a1808';
+    ctx.fillRect(fx - 30 + i * 7, fy - 6 + (i % 2) * 5, 1.6, 2);
   }
-  // traccianti della contraerea
-  ctx.save(); ctx.strokeStyle = 'rgba(255,220,120,0.8)'; ctx.lineWidth = 1.5;
-  for (let k = 0; k < 6; k++) {
-    const p = (t * 0.9 + k * 0.17) % 1; const x0 = w * (0.1 + 0.11 * k);
+  ctx.fillStyle = RED;
+  ctx.beginPath(); ctx.moveTo(fx - 12, fy - 52);
+  for (let i = 0; i <= 6; i++) ctx.lineTo(fx - 12 + i * 2, fy - 52 + Math.sin(t * 6 - i) * 0.8);
+  for (let i = 6; i >= 0; i--) ctx.lineTo(fx - 12 + i * 2, fy - 46 + Math.sin(t * 6 - i) * 0.8);
+  ctx.closePath(); ctx.fill();
+  // stormo di bombardieri e contraerea
+  for (let i = 0; i < 4; i++) {
+    const bx = ((t * 9 + i * 34) % (W + 60)) - 30; const by = 76 + (i % 2) * 7 + Math.sin(t + i) * 1.2 - i * 2;
+    drawBomberSide(ctx, bx, by, 0.62 - i * 0.04, t);
+  }
+  for (let i = 0; i < 7; i++) {
+    const ph = (t * 0.55 + i * 0.29) % 1;
+    const seedX = (i * 0.618) % 1;
+    drawFlakBurst(ctx, 14 + seedX * (L.left + 60), 66 + ((i * 0.37) % 1) * 30, ph);
+  }
+  // traccianti dalla collina
+  ctx.save(); ctx.strokeStyle = 'rgba(255,220,120,0.85)'; ctx.lineWidth = 0.8;
+  for (let i = 0; i < 6; i++) {
+    const p = (t * 1.1 + i * 0.19) % 1; const x0 = fx - 30 + i * 12;
     ctx.globalAlpha = 1 - p;
-    ctx.beginPath(); ctx.moveTo(x0 + p * h * 0.4, h * 0.7 - p * h * 0.6); ctx.lineTo(x0 + p * h * 0.4 + h * 0.03, h * 0.7 - p * h * 0.6 - h * 0.05); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x0 + p * 30, fy - 10 - p * 70); ctx.lineTo(x0 + p * 30 + 2, fy - 10 - p * 70 - 5); ctx.stroke();
   }
   ctx.restore();
-  // stormo di caccia della brigata
-  for (let k = 0; k < 3; k++) {
-    const px = w * (0.1 + 0.09 * k) + Math.sin(t * 1.1 + k) * w * 0.015;
-    const py = h * (0.1 + 0.05 * (k % 2)) + Math.sin(t * 1.7 + k * 2) * h * 0.015;
-    ctx.save(); ctx.translate(px, py); ctx.rotate(Math.PI / 2 + 0.2);
-    drawPlayerPlane(ctx, 0, 0, t, h / 640, 0);
-    ctx.restore();
+  // lampi di esplosioni sulla linea del fronte
+  for (let i = 0; i < 4; i++) {
+    const ph = (t * 0.6 + i * 0.31) % 1;
+    if (ph > 0.3) continue;
+    const ex = L.left * (0.08 + i * 0.27); const ey = H * 0.79 - (i % 2) * 4; const rr = 5 + ph * 50;
+    const g = ctx.createRadialGradient(ex, ey, 0, ex, ey, rr);
+    g.addColorStop(0, `rgba(255,240,180,${1 - ph * 3})`); g.addColorStop(0.4, `rgba(255,120,30,${0.8 - ph * 2.4})`); g.addColorStop(1, 'rgba(120,20,0,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ex, ey, rr, 0, TAU); ctx.fill();
   }
   // carri in primo piano
-  drawTankSide(ctx, w * 0.1, h * 0.9, h / 420, t, ((t * 0.8) % 1) < 0.12 ? 1 - ((t * 0.8) % 1) * 8 : 0);
-  drawTankSide(ctx, w * 0.36, h * 0.93, h / 360, t, ((t * 0.8 + 0.5) % 1) < 0.12 ? 1 - ((t * 0.8 + 0.5) % 1) * 8 : 0);
+  const fire = (ph) => (ph < 0.12 ? 1 - ph * 8 : 0);
+  drawTankPoster(ctx, L.left * 0.2, H - 18, 0.95, t, fire((t * 0.5) % 1));
+  drawTankPoster(ctx, L.left * 0.72, H - 11, 1.15, t, fire((t * 0.5 + 0.5) % 1));
 
-  // mini tavolo inclinato sulla destra, con cornice al neon
-  const th = h * 0.9; const sc = th / SH; const tw = SW * sc;
-  const tx = w - tw - th * 0.08 - h * 0.05; const ty = h * 0.05;
-  ctx.save();
-  ctx.translate(tx, ty); ctx.transform(1, 0, -0.08, 1, th * 0.08, 0);
-  ctx.save(); glow(ctx, AMBER, 18);
-  ctx.strokeStyle = AMBER; ctx.lineWidth = 3; ctx.strokeRect(-3, -3, tw + 6, th + 6);
-  noGlow(ctx); ctx.restore();
-  ctx.beginPath(); ctx.rect(0, 0, tw, th); ctx.clip();
-  ctx.scale(sc, sc);
-  drawValleyScene(ctx, t);
-  ctx.restore();
-  ctx.save(); ctx.globalAlpha = 0.08; ctx.fillStyle = '#ffffff';
-  ctx.beginPath(); ctx.moveTo(tx + tw * 0.25, ty); ctx.lineTo(tx + tw * 0.55, ty); ctx.lineTo(tx + tw * 0.2, ty + th); ctx.lineTo(tx - tw * 0.1, ty + th); ctx.closePath(); ctx.fill();
-  ctx.restore();
-
-  // titolo
-  const left = tx - h * 0.06;
-  const fs = Math.floor(Math.min(h * 0.12, left / 7.2));
-  ctx.save(); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-  ctx.font = `${fs}px "Press Start 2P", monospace`;
-  ['FRONTE', 'DI FUOCO'].forEach((ln, i) => {
-    const y = h * 0.42 + i * fs * 1.3;
-    ctx.fillStyle = '#200800'; ctx.fillText(ln, h * 0.06 + 3, y + 3);
-    glow(ctx, FIRE, 18);
-    const gr = ctx.createLinearGradient(0, y - fs, 0, y);
-    gr.addColorStop(0, '#fff6c0'); gr.addColorStop(0.45, '#ffb238'); gr.addColorStop(1, '#ff3a10');
-    ctx.fillStyle = gr; ctx.fillText(ln, h * 0.06, y);
-    noGlow(ctx);
+  // il cabinato
+  drawCabinet(ctx, k, {
+    ...L, sw: SW, sh: SH, t, scene: drawValleyScene, backglass: drawBackglass,
+    dmd: POSTER_DMD, dmdColor: '#ff9a1a', neon: AMBER, neon2: 'rgba(255,106,31,0.85)', halo: 'rgba(255,106,31,0.3)',
   });
-  const subText = 'FLIPPER DI GUERRA A DUE PIANI';
-  let sub = Math.max(5, Math.floor(fs * 0.34));
-  ctx.font = `${sub}px "Press Start 2P", monospace`;
-  while (sub > 4 && ctx.measureText(subText).width > left - h * 0.08) { sub -= 1; ctx.font = `${sub}px "Press Start 2P", monospace`; }
-  ctx.fillStyle = OLIVE; ctx.fillText(subText, h * 0.06, h * 0.42 + fs * 1.3 + sub * 2.6);
-  if (Math.floor(t * 2) % 2 === 0) {
-    glow(ctx, RED, 10); ctx.fillStyle = '#ff6a50';
-    ctx.fillText('+ BATTAGLIA AEREA', h * 0.06, h * 0.42 - fs * 1.4);
-    noGlow(ctx);
-  }
   ctx.restore();
-  ctx.fillStyle = 'rgba(0,0,0,0.12)';
-  for (let y = 0; y < h; y += 3) ctx.fillRect(0, y, w, 1);
+  ctx.drawImage(cachedLayer('fronte-titolo', w, h, paintTitle, true), 0, 0);
 }
+
+// la lobby disegna la locandina alla risoluzione reale dello schermo (non a 400x225 ingrandito)
+export const PREVIEW_HD = true;
 
 export function drawPreview(ctx, w, h, t) {
   if (w > h) { drawPoster(ctx, w, h, t); return; }
