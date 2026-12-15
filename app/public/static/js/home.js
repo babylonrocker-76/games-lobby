@@ -167,9 +167,46 @@ function cabinet(game) {
   return cab;
 }
 
+// Scritta scorrevole in fondo alla home: nasce dal catalogo vero (/api/games), cosi' segue
+// da sola i giochi nuovi, quelli rinominati e quelli che escono da "IN ARRIVO".
+// Nell'HTML resta un testo di riserva, mostrato se l'API non risponde.
+const TICKER_EXTRA = [
+  'HALL OF FAME: I PRIMI 3 DI OGNI CABINATO',
+  'FORUM DELLA SALA CON UNA SEZIONE PER OGNI GIOCO',
+  'CHAT DELLA LOBBY E MESSAGGI PRIVATI',
+  'GUEST GRATIS, NESSUN GETTONE RICHIESTO',
+  'NO CHEATERS ALLOWED',
+];
+
+function tickerItems(games, categories = []) {
+  // aperto al pubblico: integrato nella lobby o esterno gia' attivo, e non riservato agli admin
+  const open = (g) => (!g.status || g.status === 'external') && g.tier !== 'admin';
+  const name = (g) => (g.tier === 'premium' ? `${g.title} (PREMIUM)` : g.title);
+  const items = [];
+  const known = new Set(categories.map((c) => c.id));
+  const groups = [...categories, { id: null, title: 'ALTRI GIOCHI' }];
+  for (const cat of groups) {
+    const list = games.filter((g) => open(g) && (cat.id ? g.category === cat.id : !known.has(g.category)));
+    if (list.length) items.push(`${cat.title}: ${list.map(name).join(', ')}`);
+  }
+  const soon = games.filter((g) => !open(g)).map((g) => g.title);
+  if (soon.length) items.push(`IN ARRIVO: ${soon.join(', ')}`);
+  return [...items, ...TICKER_EXTRA];
+}
+
+function renderTicker(games, categories) {
+  const span = $('ticker');
+  if (!span || !games.length) return;
+  const text = `\u2605 ${tickerItems(games, categories).join(' \u2605 ')} \u2605`;
+  span.textContent = text;
+  // velocita' costante: piu' testo = piu' tempo per attraversare lo schermo
+  span.style.animationDuration = `${Math.max(32, Math.round(text.length * 0.14))}s`;
+}
+
 async function loadCabinets() {
   try {
-    const { games } = await api('/api/games');
+    const { games, categories } = await api('/api/games');
+    renderTicker(games, categories);
     $('cab-row').replaceChildren(...games.map(cabinet));
     $('st-cabs').textContent = led(games.length, 2);
     const loop = (ts) => {
