@@ -28,7 +28,7 @@ const PLAYER_R = 5; // il colpo deve prendere la cabina: hitbox piccolo, da spar
 const MAX_POWER = 4;
 const MAX_POWER_TIME = 25; // la potenza massima dura 25 s, poi si scende al livello 3 (un'altra P la ricarica)
 const MAX_BOMBS = 4;
-const DROP_GAP = 6; // secondi minimi tra due bonus casuali
+const DROP_GAP = 12; // secondi minimi tra due bonus (casuali o garantiti)
 
 // ------------------------------ le cinque operazioni ---------------------------
 const LEVELS = [
@@ -56,23 +56,23 @@ const LEVELS = [
 
 // nemici: punti vita, raggio, punti, livello (aria / terra / mare)
 const FOE = {
-  fighter: { hp: 2, r: 16, pts: 150, layer: 'air', alt: 26 },
-  ace: { hp: 16, r: 18, pts: 2500, layer: 'air', alt: 30 },
-  heavy: { hp: 12, r: 24, pts: 1200, layer: 'air', alt: 32 },
-  bomber: { hp: 45, r: 44, pts: 3500, layer: 'air', alt: 44 },
-  transport: { hp: 22, r: 40, pts: 1500, layer: 'air', alt: 40 },
-  jet: { hp: 5, r: 18, pts: 500, layer: 'air', alt: 30 },
-  seaplane: { hp: 6, r: 18, pts: 500, layer: 'air', alt: 24 },
-  tank: { hp: 10, r: 17, pts: 800, layer: 'ground' },
-  flak: { hp: 8, r: 17, pts: 600, layer: 'ground' },
-  truck: { hp: 3, r: 13, pts: 300, layer: 'ground' },
-  rocket: { hp: 12, r: 18, pts: 1000, layer: 'ground' },
-  bunker: { hp: 20, r: 22, pts: 1500, layer: 'ground' },
-  gunboat: { hp: 8, r: 16, pts: 700, layer: 'sea' },
-  destroyer: { hp: 45, r: 16, pts: 3500, layer: 'sea', hits: [[0, -42, 14], [0, -14, 14], [0, 14, 14], [0, 42, 14]] },
-  sub: { hp: 14, r: 12, pts: 1500, layer: 'sea', hits: [[0, -24, 10], [0, 0, 10], [0, 24, 10]] },
-  cargo: { hp: 30, r: 16, pts: 2500, layer: 'sea', hits: [[0, -36, 16], [0, -10, 16], [0, 16, 16], [0, 40, 16]] },
-  carrier: { hp: 150, r: 30, pts: 15000, layer: 'sea', hits: [[0, -70, 22], [0, -35, 22], [0, 0, 22], [0, 35, 22], [0, 70, 22]] },
+  fighter: { hp: 3, r: 16, pts: 150, layer: 'air', alt: 26 },
+  ace: { hp: 24, r: 18, pts: 2500, layer: 'air', alt: 30 },
+  heavy: { hp: 18, r: 24, pts: 1200, layer: 'air', alt: 32 },
+  bomber: { hp: 65, r: 44, pts: 3500, layer: 'air', alt: 44 },
+  transport: { hp: 30, r: 40, pts: 1500, layer: 'air', alt: 40 },
+  jet: { hp: 7, r: 18, pts: 500, layer: 'air', alt: 30 },
+  seaplane: { hp: 9, r: 18, pts: 500, layer: 'air', alt: 24 },
+  tank: { hp: 14, r: 17, pts: 800, layer: 'ground' },
+  flak: { hp: 12, r: 17, pts: 600, layer: 'ground' },
+  truck: { hp: 4, r: 13, pts: 300, layer: 'ground' },
+  rocket: { hp: 17, r: 18, pts: 1000, layer: 'ground' },
+  bunker: { hp: 28, r: 22, pts: 1500, layer: 'ground' },
+  gunboat: { hp: 12, r: 16, pts: 700, layer: 'sea' },
+  destroyer: { hp: 62, r: 16, pts: 3500, layer: 'sea', hits: [[0, -42, 14], [0, -14, 14], [0, 14, 14], [0, 42, 14]] },
+  sub: { hp: 20, r: 12, pts: 1500, layer: 'sea', hits: [[0, -24, 10], [0, 0, 10], [0, 24, 10]] },
+  cargo: { hp: 40, r: 16, pts: 2500, layer: 'sea', hits: [[0, -36, 16], [0, -10, 16], [0, 16, 16], [0, 40, 16]] },
+  carrier: { hp: 210, r: 30, pts: 15000, layer: 'sea', hits: [[0, -70, 22], [0, -35, 22], [0, 0, 22], [0, 35, 22], [0, 70, 22]] },
 };
 
 function pickWeighted(table, r) {
@@ -176,7 +176,7 @@ export function createGame(canvas, hooks) {
 
   const s = {
     phase: 'select', phaseT: 0, t: 0, sel: 0, plane: null,
-    idx: 0, loop: 0, levelT: 0, score: 0, lives: 3, nextLife: 300000, over: false,
+    idx: 0, loop: 0, levelT: 0, score: 0, lives: 3, nextLife: 500000, over: false,
     p: { x: W / 2, y: H + 60, alive: true, inv: 0, power: 1, maxT: 0, shield: 0, wing: false, wings: [false, false], fire: 0, fire2: 0, wingFire: 0, respawn: 0, tilt: 0, lastX: W / 2 },
     bombs: 3, bombFx: null,
     shots: [], foes: [], ebul: [], pickups: [], fx: [], smoke: [], texts: [], clouds: [], warnings: [],
@@ -188,9 +188,9 @@ export function createGame(canvas, hooks) {
   const levelNo = () => s.loop * LEVELS.length + s.idx + 1;
   // rango: piu' il giocatore e' potenziato, piu' il nemico spara fitto e veloce (come nei cabinati)
   const rank = () => (s.p.power - 1) + (s.p.wing ? 1 : 0) + (s.p.shield > 0 ? 0.5 : 0);
-  const diff = () => 1 + s.idx * 0.07 + s.loop * 0.3 + rank() * 0.025; // velocita' dei proiettili
-  const rate = () => 1.08 + s.idx * 0.11 + s.loop * 0.35 + rank() * 0.06; // cadenza di fuoco nemica
-  const hpMul = () => 1 + s.idx * 0.12 + s.loop * 0.6;
+  const diff = () => 1.05 + s.idx * 0.08 + s.loop * 0.3 + rank() * 0.03; // velocita' dei proiettili
+  const rate = () => 1.15 + s.idx * 0.12 + s.loop * 0.35 + rank() * 0.07; // cadenza di fuoco nemica
+  const hpMul = () => 1 + s.idx * 0.15 + s.loop * 0.6;
   const mult = () => 1 + s.loop;
 
   for (let i = 0; i < 3; i++) s.clouds.push(newCloud(r() * H));
@@ -203,7 +203,7 @@ export function createGame(canvas, hooks) {
     hooks.onScore?.(s.score);
     if (show && x !== undefined) s.texts.push({ text: String(p), x, y, life: 0.9, color });
     while (s.score >= s.nextLife) {
-      s.nextLife += 700000;
+      s.nextLife += 1000000;
       if (s.lives < 9) { s.lives += 1; hooks.onLives?.(s.lives); snd.oneUp(); banner('VITA EXTRA!', '', '#ff2fd0', 1.6); }
     }
   }
@@ -259,22 +259,22 @@ export function createGame(canvas, hooks) {
       const n = 5; const cx = 80 + r() * (W - 160); const g = newGroup(n);
       for (let i = 0; i < n; i++) {
         const o = i - 2;
-        addFoe('fighter', { move: 'line', x: cx + o * 34, y: -30 - Math.abs(o) * 28, vy: 150 + s.idx * 6, group: g, shots: 1, fire: 0.6 + r() * 1.4 });
+        addFoe('fighter', { move: 'line', x: cx + o * 34, y: -30 - Math.abs(o) * 28, vy: 150 + s.idx * 6, group: g, shots: 2, fire: 0.6 + r() * 1.4 });
       }
     },
     snake() {
       const n = 6; const x0 = 90 + r() * (W - 180); const g = newGroup(n);
-      for (let i = 0; i < n; i++) addFoe('fighter', { move: 'sine', x0, x: x0, y: -30 - i * 42, vy: 130, amp: 90 + r() * 40, freq: 2, ph: -i * 0.45, group: g, red: true, shots: 1 });
+      for (let i = 0; i < n; i++) addFoe('fighter', { move: 'sine', x0, x: x0, y: -30 - i * 42, vy: 130, amp: 90 + r() * 40, freq: 2, ph: -i * 0.45, group: g, red: true, shots: 2 });
     },
     swoop() {
       const side = r() < 0.5 ? -1 : 1; const n = 4; const g = newGroup(n);
       for (let i = 0; i < n; i++) {
-        addFoe('fighter', { move: 'arc', x: side < 0 ? -30 - i * 30 : W + 30 + i * 30, y: 60 + i * 26, vx: -side * 220, vy: 120, turn: side * 1.2, delay: 0.5, turnT: 1.3, group: g, shots: 1 });
+        addFoe('fighter', { move: 'arc', x: side < 0 ? -30 - i * 30 : W + 30 + i * 30, y: 60 + i * 26, vx: -side * 220, vy: 120, turn: side * 1.2, delay: 0.5, turnT: 1.3, group: g, shots: 2 });
       }
     },
     loopers() {
       const n = 3; const g = newGroup(n);
-      for (let i = 0; i < n; i++) addFoe('fighter', { move: 'loop', x: 90 + i * 135, y: -40 - i * 50, vy: 260, ty: 330 + r() * 120, group: g, shots: 2 });
+      for (let i = 0; i < n; i++) addFoe('fighter', { move: 'loop', x: 90 + i * 135, y: -40 - i * 50, vy: 260, ty: 330 + r() * 120, group: g, shots: 3 });
     },
     behind() {
       const n = 4; const x0 = 70 + r() * (W - 140); const g = newGroup(n);
@@ -294,7 +294,7 @@ export function createGame(canvas, hooks) {
     },
     seaplane() {
       const n = 3; const g = newGroup(n);
-      for (let i = 0; i < n; i++) addFoe('seaplane', { move: 'sine', x0: 100 + i * 125, x: 100 + i * 125, y: -40 - i * 40, vy: 95, amp: 40, freq: 1.5, ph: i, group: g, shots: 3, fire: 1 });
+      for (let i = 0; i < n; i++) addFoe('seaplane', { move: 'sine', x0: 100 + i * 125, x: 100 + i * 125, y: -40 - i * 40, vy: 95, amp: 40, freq: 1.5, ph: i, group: g, shots: 4, fire: 1 });
     },
   };
   // mezzi a terra e navi (scorrono col terreno)
@@ -337,18 +337,18 @@ export function createGame(canvas, hooks) {
       if (g) {
         g.left -= 1;
         if (g.left <= 0 && g.escaped === 0) {
-          if (f.red) dropPickup(f.x, f.y, powerOrBonus());
-          else luckyDrop(f.x, f.y, 0.2);
+          if (f.red) dropPickup(f.x, f.y, powerOrBonus()); // la formazione rossa intera paga sempre
+          else luckyDrop(f.x, f.y, 0.1);
           addScore(1000, f.x, f.y - 40, '#7fffd4');
         }
       }
     }
     if (f.kind === 'transport') dropPickup(f.x, f.y, powerOrBonus());
-    else if (f.kind === 'bomber') luckyDrop(f.x, f.y, 0.3);
-    else if (f.kind === 'ace') { if (r() < 0.7) dropPickup(f.x, f.y, r() < 0.5 && !s.p.wing ? 'G' : 'S'); }
-    else if (f.kind === 'cargo') { luckyDrop(f.x, f.y, 0.5); dropMedal(f.x - 16, f.y + 20); dropMedal(f.x + 16, f.y - 20); }
-    else if (f.kind === 'carrier') { dropPickup(f.x, f.y, powerOrBonus()); for (let i = 0; i < 4; i++) dropMedal(f.x + (i - 1.5) * 18, f.y - 40 + i * 20); }
-    else if (f.layer !== 'air' && (f.medal || r() < 0.3)) dropMedal(f.x, f.y);
+    else if (f.kind === 'bomber') luckyDrop(f.x, f.y, 0.15);
+    else if (f.kind === 'ace') { if (r() < 0.35) dropPickup(f.x, f.y, r() < 0.5 && !s.p.wing ? 'G' : 'S'); }
+    else if (f.kind === 'cargo') { luckyDrop(f.x, f.y, 0.25); dropMedal(f.x - 16, f.y + 20); dropMedal(f.x + 16, f.y - 20); }
+    else if (f.kind === 'carrier') { luckyDrop(f.x, f.y, 0.6, true); for (let i = 0; i < 4; i++) dropMedal(f.x + (i - 1.5) * 18, f.y - 40 + i * 20); }
+    else if (f.layer !== 'air' && (f.medal || r() < 0.2)) dropMedal(f.x, f.y);
     if (byBomb) return;
   }
   function hitFoe(f, dmg, x) {
@@ -365,9 +365,9 @@ export function createGame(canvas, hooks) {
     return pickWeighted(opts, r);
   }
   // bonus a caso: solo con la probabilita' data e mai troppo vicino al precedente
-  function luckyDrop(x, y, chance) {
+  function luckyDrop(x, y, chance, power = false) {
     if (s.t - s.lastDrop < DROP_GAP || r() >= chance) return;
-    dropPickup(x, y, randomPickup());
+    dropPickup(x, y, power ? powerOrBonus() : randomPickup());
   }
   function dropPickup(x, y, kind) { s.lastDrop = s.t; s.pickups.push({ kind, x: clamp(x, 24, W - 24), y, vy: -80, t: 0, x0: clamp(x, 40, W - 40) }); }
   function dropMedal(x, y) { s.pickups.push({ kind: 'M', x: clamp(x, 20, W - 20), y, vy: -60, t: r() * 3, x0: x }); }
@@ -493,7 +493,7 @@ export function createGame(canvas, hooks) {
     s.flash = 0.3; s.flashColor = '#ff6040'; s.shake = 0.6;
     s.levelDeaths += 1; s.medalChain = 0;
     // si perde mezza potenza e i gregari; resta una P da riprendere al volo
-    if (P.power >= 2) dropPickup(P.x, P.y - 30, 'P');
+    if (P.power >= 3) dropPickup(P.x, P.y - 30, 'P');
     P.power = Math.max(1, P.power - 2); P.maxT = 0; P.wing = false; P.wings = [false, false];
     s.lives -= 1; hooks.onLives?.(Math.max(0, s.lives));
     if (s.lives <= 0) { s.phase = 'over'; s.phaseT = 0; snd.engineOff(); snd.music(null); snd.gameOver(); banner('GAME OVER', `PUNTEGGIO ${s.score}`, RED, 99); }
@@ -501,8 +501,9 @@ export function createGame(canvas, hooks) {
 
   // =============================== BOSS ===========================================
   function bossBase(over) {
-    const max = over.hp * hpMul();
-    return { t: 0, flash: 0, hp: max, max, entering: true, dying: 0, x: W / 2, phase2: false, ...over, parts: over.parts.map((p) => ({ flash: 0, aim: Math.PI / 2, fire: 1 + r() * 1.5, dead: false, burst: 0, burstT: 0, ...p, hp: p.hp * hpMul(), max: p.hp * hpMul() })) };
+    const tough = s.idx || s.loop ? 1.2 : 1; // il primo boss resta com'era, dal secondo in poi +20%
+    const max = over.hp * hpMul() * tough;
+    return { t: 0, flash: 0, hp: max, max, entering: true, dying: 0, x: W / 2, phase2: false, ...over, parts: over.parts.map((p) => ({ flash: 0, aim: Math.PI / 2, fire: 1 + r() * 1.5, dead: false, burst: 0, burstT: 0, ...p, hp: p.hp * hpMul() * tough, max: p.hp * hpMul() * tough })) };
   }
   // vita dei boss un po' piu' alta e attacchi piu' fitti nella seconda fase
   const BOSSES = {
@@ -950,13 +951,13 @@ export function createGame(canvas, hooks) {
     while (s.setIdx < L.sets.length && s.levelT >= L.sets[s.setIdx][0]) { runSet(L.sets[s.setIdx][1]); s.setIdx += 1; }
     s.spawnAir -= dt;
     if (s.spawnAir <= 0) {
-      s.spawnAir = Math.max(1.15, 2.7 - s.idx * 0.18 - s.loop * 0.35) * (0.8 + r() * 0.4);
+      s.spawnAir = Math.max(1.05, 2.45 - s.idx * 0.16 - s.loop * 0.3) * (0.8 + r() * 0.4);
       const airCount = s.foes.filter((f) => f.layer === 'air').length;
-      if (airCount < 16) AIR[pickWeighted(L.air, r)]();
+      if (airCount < 18) AIR[pickWeighted(L.air, r)]();
     }
     s.spawnGround -= dt;
     if (s.spawnGround <= 0) {
-      s.spawnGround = Math.max(1.4, 2.6 - s.idx * 0.1 - s.loop * 0.3) * (0.8 + r() * 0.5);
+      s.spawnGround = Math.max(1.3, 2.4 - s.idx * 0.1 - s.loop * 0.25) * (0.8 + r() * 0.5);
       GROUND[pickWeighted(L.ground, r)]();
     }
   }
@@ -968,7 +969,7 @@ export function createGame(canvas, hooks) {
       P.respawn -= dt;
       if (P.respawn <= 0 && s.lives > 0) {
         P.alive = true; P.x = W / 2; P.y = H + 50; P.inv = 3; P.entering = true;
-        P.shield = s.plane.armor; s.bombs = Math.max(s.bombs, s.plane.bombs);
+        P.shield = s.plane.armor; s.bombs = Math.max(s.bombs, Math.min(2, s.plane.bombs));
       }
       return;
     }
@@ -1198,28 +1199,28 @@ export function createGame(canvas, hooks) {
     }
     switch (f.kind) {
       case 'fighter': case 'jet':
-        if (f.shots > 0 && f.y < P.y - 120 && f.y > 30) { f.fire -= dt * rate(); if (f.fire <= 0) { f.shots -= 1; f.fire = 1.3; shoot(f.x, f.y + 14, aimAt(f.x, f.y), 220, 'o', 4); snd.enemyShot(f.x); } }
+        if (f.shots > 0 && f.y < P.y - 120 && f.y > 30) { f.fire -= dt * rate(); if (f.fire <= 0) { f.shots -= 1; f.fire = 1.2; shoot(f.x, f.y + 14, aimAt(f.x, f.y), 230, 'o', 4); snd.enemyShot(f.x); } }
         if (f.behind && f.shots > 0 && f.y < P.y - 80) { f.fire -= dt; if (f.fire <= 0) { f.shots = 0; shoot(f.x, f.y, aimAt(f.x, f.y), 200, 'o', 4); } }
         break;
       case 'seaplane':
         if (f.shots > 0) { f.fire -= dt * rate(); if (f.fire <= 0) { f.shots -= 1; f.fire = 1.6; fan(f.x, f.y + 12, aimAt(f.x, f.y), 2, 0.2, 200, 'o', 4); snd.enemyShot(f.x); } }
         break;
-      case 'ace': stepBurst(f, dt, 5, 0.08, 1.6, () => { shoot(f.x, f.y + 16, aimAt(f.x, f.y), 260, 'p', 4); snd.enemyShot(f.x); }); break;
-      case 'heavy': f.fire -= dt * rate(); if (f.fire <= 0) { f.fire = 1.5; fan(f.x, f.y + 18, aimAt(f.x, f.y), 3, 0.5, 200, 'o', 4); snd.enemyShot(f.x); } break;
-      case 'bomber': stepBurst(f, dt, 3, 0.12, 1.1, () => { for (const sx of [-22, 22]) shoot(f.x + sx, f.y + 10, aimAt(f.x + sx, f.y), 200, 'o', 4); snd.enemyShot(f.x); }); break;
-      case 'tank': f.fire -= dt * rate(); if (f.fire <= 0) { f.fire = 2.3; shoot(f.x + Math.cos(f.aim) * 20, f.y + Math.sin(f.aim) * 20, f.aim, 190, 'o', 5); snd.enemyShot(f.x); f.recoil = 0.2; } break;
-      case 'flak': stepBurst(f, dt, 2, 0.12, 1.8, () => { shoot(f.x, f.y, f.aim, 230, 'y', 4); snd.enemyShot(f.x); }); break;
-      case 'rocket': f.fire -= dt * rate(); if (f.fire <= 0) { f.fire = 3; fan(f.x, f.y, aimAt(f.x, f.y), 4, 0.7, 130, 'p', 6); snd.enemyShot(f.x, true); } break;
-      case 'bunker': f.fire -= dt * rate(); if (f.fire <= 0) { f.fire = 2.6; fan(f.x, f.y + 12, aimAt(f.x, f.y), 5, 0.9, 160, 'o', 5); snd.enemyShot(f.x); } break;
-      case 'gunboat': f.fire -= dt * rate(); if (f.fire <= 0) { f.fire = 1.6; shoot(f.x, f.y - 6, aimAt(f.x, f.y), 210, 'c', 4); snd.enemyShot(f.x); } break;
+      case 'ace': stepBurst(f, dt, 7, 0.07, 1.4, () => { shoot(f.x, f.y + 16, aimAt(f.x, f.y), 260, 'p', 4); snd.enemyShot(f.x); }); break;
+      case 'heavy': f.fire -= dt * rate(); if (f.fire <= 0) { f.fire = 1.4; fan(f.x, f.y + 18, aimAt(f.x, f.y), 4, 0.6, 200, 'o', 4); snd.enemyShot(f.x); } break;
+      case 'bomber': stepBurst(f, dt, 4, 0.11, 1, () => { for (const sx of [-22, 22]) shoot(f.x + sx, f.y + 10, aimAt(f.x + sx, f.y), 200, 'o', 4); snd.enemyShot(f.x); }); break;
+      case 'tank': f.fire -= dt * rate(); if (f.fire <= 0) { f.fire = 2.1; fan(f.x + Math.cos(f.aim) * 20, f.y + Math.sin(f.aim) * 20, f.aim, 2, 0.16, 200, 'o', 5); snd.enemyShot(f.x); f.recoil = 0.2; } break;
+      case 'flak': stepBurst(f, dt, 3, 0.11, 1.6, () => { shoot(f.x, f.y, f.aim, 230, 'y', 4); snd.enemyShot(f.x); }); break;
+      case 'rocket': f.fire -= dt * rate(); if (f.fire <= 0) { f.fire = 2.7; fan(f.x, f.y, aimAt(f.x, f.y), 5, 0.8, 140, 'p', 6); snd.enemyShot(f.x, true); } break;
+      case 'bunker': f.fire -= dt * rate(); if (f.fire <= 0) { f.fire = 2.3; fan(f.x, f.y + 12, aimAt(f.x, f.y), 6, 1, 165, 'o', 5); snd.enemyShot(f.x); } break;
+      case 'gunboat': f.fire -= dt * rate(); if (f.fire <= 0) { f.fire = 1.5; fan(f.x, f.y - 6, aimAt(f.x, f.y), 2, 0.14, 215, 'c', 4); snd.enemyShot(f.x); } break;
       case 'destroyer':
         f.fire -= dt * rate();
-        if (f.fire <= 0) { f.fire = 1.8; const g = f.guns[f.gi = ((f.gi || 0) + 1) % 2]; fan(f.x + g.dx, f.y + g.dy, g.aim, 2, 0.14, 200, 'c', 5); snd.enemyShot(f.x, true); }
+        if (f.fire <= 0) { f.fire = 1.5; const g = f.guns[f.gi = ((f.gi || 0) + 1) % 2]; fan(f.x + g.dx, f.y + g.dy, g.aim, 2, 0.14, 200, 'c', 5); snd.enemyShot(f.x, true); }
         break;
-      case 'sub': if (f.surf >= 1) { f.fire -= dt * rate(); if (f.fire <= 0) { f.fire = 1.7; fan(f.x, f.y, aimAt(f.x, f.y), 3, 0.5, 170, 'c', 5); snd.enemyShot(f.x); } } break;
+      case 'sub': if (f.surf >= 1) { f.fire -= dt * rate(); if (f.fire <= 0) { f.fire = 1.5; fan(f.x, f.y, aimAt(f.x, f.y), 4, 0.6, 175, 'c', 5); snd.enemyShot(f.x); } } break;
       case 'carrier': {
         f.fire -= dt * rate();
-        if (f.fire <= 0) { f.fire = 1.3; for (const g of f.guns) shoot(f.x + g.dx, f.y + g.dy, g.aim, 210, 'o', 4); snd.enemyShot(f.x); }
+        if (f.fire <= 0) { f.fire = 1.1; for (const g of f.guns) shoot(f.x + g.dx, f.y + g.dy, g.aim, 210, 'o', 4); snd.enemyShot(f.x); }
         f.launch -= dt;
         if (f.launch <= 0 && f.launched < 6 && f.y > 60) {
           f.launch = 2.4; f.launched += 1;
