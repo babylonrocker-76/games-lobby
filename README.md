@@ -109,6 +109,22 @@ docker compose exec app node src/cli/set-admin.js <username> on
 
 **Rischio residuo.** Il socket Docker equivale a un accesso root all'host. Qui lo vede solo la guardia, che ha un'allowlist di tre operazioni, un token, nessuna porta esposta e una rete interna raggiungibile solo dall'orchestratore.
 
+**Aggiornare i giochi dalla Sala macchine (updater)**
+
+Per ogni server la Sala macchine mostra se il suo repository git ha novità rispetto alla versione in esecuzione: **AGGIORNATO**, **⬆ N NOVITA' NEL REPOSITORY** (con l'elenco dei commit e il link a GitHub) oppure **DA RICOSTRUIRE E RIAVVIARE** (il codice sul server o l'immagine sono più nuovi del container acceso). Il pulsante **AGGIORNA E RIAVVIA** fa git pull, ricostruisce l'immagine e riavvia il container; il log dell'operazione si vede nel pannello. A fine aggiornamento il server resta acceso. **CONTROLLA ORA** ricontrolla subito i repository (altrimenti ogni 30 minuti, `UPDATE_CHECK_MINUTES`).
+
+```
+lobby ──► orchestrator ──token──► updater ──► socket Docker + /opt/docker-project
+                                     └──► GitHub (git fetch / pull, rete "updates")
+```
+
+- L'updater trova da solo la cartella di ogni gioco dalle etichette di docker compose del container (`com.docker.compose.project.working_dir`): deve stare dentro `STACKS_DIR` (default `/opt/docker-project`), montata nel container con lo stesso percorso.
+- Se il gioco è pubblicato dall'edge stack lancia `edge-stack/scripts/app.sh <app> up`, esattamente come faresti a mano (stesse variabili e variante Traefik); altrimenti `git pull --ff-only` e `docker compose up -d --build <servizio>`.
+- I repository clonati con `git@github.com:` usano la chiave SSH di root sull'host (`/root/.ssh`, in sola lettura; cambia con `UPDATER_SSH_DIR`). Quelli clonati in HTTPS pubblici non chiedono niente.
+- Un solo aggiornamento alla volta; ogni aggiornamento viene registrato in `auth_events` come `srv_update:<gioco>`.
+- **Rischio**: come Portainer, l'updater ha il socket Docker in scrittura e la cartella degli stack (= root sull'host). Nessuna porta pubblicata, token proprio (`UPDATER_TOKEN`, creato da `init.sh`), raggiungibile solo dall'orchestratore, accetta solo giochi in `ALLOWED_GAMES` con l'etichetta `games-lobby.managed=true`, e lancia i comandi senza shell. Per spegnerlo: `docker compose stop updater` (accendere e spegnere continuano a funzionare).
+- Dopo l'aggiornamento della lobby: `./scripts/init.sh` (aggiunge `UPDATER_TOKEN` a `.env`) e `docker compose up -d --build`.
+
 ## Su Internet: dietro l'edge stack (Traefik)
 
 Per pubblicare la lobby su un dominio (es. `lobby.babylonrocker.eu`) si usa l'**edge stack**, un progetto separato
@@ -191,7 +207,7 @@ I messaggi non letti compaiono come badge rosso sul pulsante **✉ MESSAGGI** in
 
 Protezioni: stesso limite di 280 caratteri e stessa pulizia del testo della chat pubblica; al massimo un messaggio al secondo e 20 al minuto per utente; al massimo 10 conversazioni **nuove** all'ora (contro chi scrive a tutti); ognuno legge solo le proprie conversazioni. Con **BLOCCA** un giocatore non ti puo' piu' scrivere (e tu non puoi scrivere a lui finche' non lo sblocchi). Si conservano gli ultimi 100 messaggi per conversazione e le 50 conversazioni piu' recenti; una conversazione senza messaggi per 30 giorni viene cancellata. Gli admin **non** leggono i messaggi privati.
 
-Nella SALA MACCHINE l'admin vede anche **GIOCATORI ONLINE**: chi e' in lobby o sta giocando, con ruolo, gioco in corso e ultimo segnale. Usa la stessa presenza delle statistiche: lobby negli ultimi 2 minuti, giochi interni con heartbeat negli ultimi 90 secondi, giochi esterni (Shogun) con una richiesta negli ultimi 10 minuti.
+Sotto la SALA MACCHINE l'admin vede il pannello separato **GIOCATORI ONLINE**: chi e' in lobby o sta giocando, con ruolo, gioco in corso e ultimo segnale. Usa la stessa presenza delle statistiche: lobby negli ultimi 2 minuti, giochi interni con heartbeat negli ultimi 90 secondi, giochi esterni (Shogun) con una richiesta negli ultimi 10 minuti.
 
 ## Forum della sala
 
@@ -348,7 +364,7 @@ I due brani sono serviti come `static/audio/<nome>.ogg` (Opus) o `.mp3` e suonat
 docker-compose.yml        stack: proxy, app, db, redis (HTTPS self-signed, rete locale)
 docker-compose.traefik.yml override per stare dietro l'edge stack (Traefik)
 docker-compose.monitoring.yml metriche per il monitoring dell'edge stack (--with-monitoring)
-orchestrator/              orchestratore interno + guardia del socket Docker
+orchestrator/              orchestratore interno + guardia del socket Docker + updater (Dockerfile.updater)
 nginx/nginx.conf          impostazioni globali, rate limiting, hardening
 nginx/lobby-locations.conf regole comuni di proxy verso l'app
 nginx/sites-local/        server block HTTPS self-signed (predefinito)
