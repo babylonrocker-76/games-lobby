@@ -6,8 +6,8 @@
   <meta name="referrer" content="no-referrer">
   <title>LOBBY - NEON NIGHT ARCADE</title>
   <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/css/arcade.css?v=21">
-  <script type="module" src="/static/js/lobby.js?v=36"></script>
+  <link rel="stylesheet" href="/static/css/arcade.css?v=22">
+  <script type="module" src="/static/js/lobby.js?v=37"></script>
 </head>
 <body class="lobby">
   <div class="crt" aria-hidden="true"></div>
@@ -60,10 +60,20 @@
     <section class="admin-panel" id="admin-panel" aria-labelledby="admin-title" hidden>
       <div class="admin-head">
         <h2 id="admin-title">&#9881; SALA MACCHINE</h2>
-        <p>Accendi i server dei giochi solo quando servono. Visibile solo agli amministratori.</p>
+        <p>Accendi i server dei giochi solo quando servono e aggiornali dai loro repository. Visibile solo agli amministratori.</p>
+      </div>
+      <div class="upd-bar" id="upd-bar">
+        <span id="upd-status">AGGIORNAMENTI: controllo in corso...</span>
+        <button type="button" class="srv-btn check" id="upd-check">&#8635; CONTROLLA ORA</button>
       </div>
       <div class="servers" id="servers"></div>
-      <h3 class="admin-sub">&#128101; GIOCATORI ONLINE <span id="online-count"></span></h3>
+    </section>
+
+    <section class="admin-panel online-panel" id="online-panel" aria-labelledby="online-title" hidden>
+      <div class="admin-head">
+        <h2 id="online-title">&#128101; GIOCATORI ONLINE <span id="online-count"></span></h2>
+        <p>Chi e' in lobby o sta giocando adesso. Visibile solo agli amministratori.</p>
+      </div>
       <div class="online-list" id="online-list"></div>
     </section>
 

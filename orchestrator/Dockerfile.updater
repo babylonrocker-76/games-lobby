@@ -1,0 +1,12 @@
+# Updater dei server di gioco: git pull + build + riavvio, chiamato solo dall'orchestratore.
+# Serve il client Docker con compose (per lanciare edge-stack/scripts/app.sh come faresti a mano),
+# git e ssh per aggiornare i repository, node per la piccola API interna.
+FROM docker:29.10-cli
+RUN apk add --no-cache nodejs git bash openssh-client \
+ && rm -rf /var/cache/apk/*
+ENV NODE_ENV=production
+WORKDIR /app
+COPY --chown=root:root package.json ./
+COPY --chown=root:root src ./src
+ENTRYPOINT []
+CMD ["node", "src/updater.js"]

@@ -180,6 +180,8 @@ services:
       ORCH_TOKEN: ${ORCH_TOKEN:?esegui scripts/init.sh}
       GUARD_TOKEN: ${GUARD_TOKEN:?esegui scripts/init.sh}
       GUARD_URL: http://docker-guard:7100
+      UPDATER_URL: http://updater:7200
+      UPDATER_TOKEN: ${UPDATER_TOKEN:?esegui scripts/init.sh}
       # whitelist dei giochi gestibili (id dell'etichetta games-lobby.game)
       ALLOWED_GAMES: ${ALLOWED_GAMES:-dominio-profondo,shogun,terre-perdute,labirinto,battlesim,ashgrove,battlesuit}
     depends_on:
@@ -222,6 +224,50 @@ services:
     deploy:
       resources:
         limits: { cpus: "0.25", memory: 96M }
+
+  # Updater: aggiornamenti dei server dei giochi dai loro repository (pannello SALA MACCHINE).
+  # Per ogni container gestito legge dalle etichette di docker compose la cartella del progetto, fa git fetch
+  # e segnala i commit nuovi; su richiesta dell'admin lancia edge-stack/scripts/app.sh <app> up (git pull,
+  # build, riavvio) o, per i giochi fuori dall'edge stack, git pull + docker compose up -d --build <servizio>.
+  # ATTENZIONE: come Portainer ha il socket Docker in scrittura (= root sull'host) e la cartella degli stack.
+  # Per questo: nessuna porta, token proprio, raggiungibile solo dall'orchestratore (rete dockerapi), accetta
+  # solo id di giochi gestiti e cartelle dentro STACKS_DIR, comandi senza shell.
+  # La rete "updates" (non interna) serve solo a git fetch/pull verso GitHub.
+  # Per non usarlo: `docker compose stop updater` (la Sala macchine continua ad accendere e spegnere).
+  updater:
+    <<: *hardening
+    build:
+      context: ./orchestrator
+      dockerfile: Dockerfile.updater
+    image: games-lobby-updater:latest
+    read_only: true
+    cap_add:
+      - DAC_OVERRIDE      # root nel container: legge chiave SSH e repository anche se di un altro utente
+    tmpfs:
+      - /tmp:size=64m
+    environment:
+      PORT: "7200"
+      UPDATER_TOKEN: ${UPDATER_TOKEN:?esegui scripts/init.sh}
+      STACKS_DIR: ${STACKS_DIR:-/opt/docker-project}
+      UPDATE_CHECK_MINUTES: ${UPDATE_CHECK_MINUTES:-30}
+      HOME: /root
+      DOCKER_CONFIG: /tmp/.docker   # il filesystem e' in sola lettura
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      # stesso percorso dell'host: i percorsi nelle etichette di compose e nei file compose restano validi
+      - ${STACKS_DIR:-/opt/docker-project}:${STACKS_DIR:-/opt/docker-project}
+      # chiave SSH per git pull dai repository clonati con git@github.com (sola lettura)
+      - ${UPDATER_SSH_DIR:-/root/.ssh}:/root/.ssh:ro
+    networks: [dockerapi, updates]
+    healthcheck:
+      test: ["CMD", "node", "src/healthcheck.js"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 256M }
 
   # Portainer CE: interfaccia web per vedere e gestire i container.
   # ATTENZIONE: ha accesso PIENO al socket Docker (= root sull'host). Per questo:
@@ -271,6 +317,7 @@ networks:
   dockerapi:
     internal: true   # orchestratore <-> guardia del socket Docker
   mgmt: {}           # solo Portainer
+  updates: {}        # solo updater: uscita verso GitHub per git fetch/pull
 
 volumes:
   db-data: {}

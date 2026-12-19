@@ -28,7 +28,7 @@ import {
 } from './auth.js';
 import * as twofa from './twofa.js';
 import { invalidateUser } from './stats.js';
-import { listServers, serverAction } from './orchestrator.js';
+import { listServers, serverAction, listUpdates, checkUpdates, updateJob, startUpdate } from './orchestrator.js';
 import { q } from './db.js';
 import {
   lobbyStats, leaderboard, startRun, finishRun, heartbeat, touchExternalPlay, getPersonalBests, warmUpCache, startServerMonitor,
@@ -473,6 +473,28 @@ api.post('/admin/servers/:game/:action', requireAuthApi, requireAdmin, adminLimi
   countAuthEvent(`srv_${action.data}:${game.data}`);
   await q('INSERT INTO auth_events (user_id, event, ip) VALUES ($1, $2, $3)', [
     req.user.id, `srv_${action.data}:${game.data}`.slice(0, 32), req.ip || null,
+  ]);
+  return res.json(result);
+});
+
+// aggiornamenti dei server dei giochi dai loro repository git (controllo, git pull + build, riavvio)
+api.get('/admin/updates', requireAuthApi, requireAdmin, adminLimiter, async (_req, res) => res.json(await listUpdates()));
+
+api.post('/admin/updates/check', requireAuthApi, requireAdmin, adminLimiter, async (_req, res) => res.json(await checkUpdates()));
+
+api.get('/admin/servers/:game/update', requireAuthApi, requireAdmin, adminLimiter, async (req, res) => {
+  const game = serverGame.safeParse(req.params.game);
+  if (!game.success) return res.status(400).json({ error: 'Richiesta non valida.' });
+  return res.json(await updateJob(game.data));
+});
+
+api.post('/admin/servers/:game/update', requireAuthApi, requireAdmin, adminLimiter, async (req, res) => {
+  const game = serverGame.safeParse(req.params.game);
+  if (!game.success) return res.status(400).json({ error: 'Richiesta non valida.' });
+  const result = await startUpdate(game.data);
+  countAuthEvent(`srv_update:${game.data}`);
+  await q('INSERT INTO auth_events (user_id, event, ip) VALUES ($1, $2, $3)', [
+    req.user.id, `srv_update:${game.data}`.slice(0, 32), req.ip || null,
   ]);
   return res.json(result);
 });

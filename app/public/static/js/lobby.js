@@ -344,8 +344,85 @@ function animatePreviews(ts) {
 // ----------------------- sala macchine (solo admin) -------------------------
 const STATE_LABEL = { running: 'ACCESO', exited: 'SPENTO', created: 'SPENTO', restarting: 'RIAVVIO', paused: 'IN PAUSA', dead: 'GUASTO' };
 let serversBusy = false;
+let lastServers = [];
+// aggiornamenti dai repository: stato per gioco, avanzamento degli aggiornamenti in corso, dettagli aperti
+let updates = new Map();
+let updMeta = { checking: false, lastCheck: null, error: null };
+const updJobs = new Map();
+const updOpen = new Set();
+let updTimer = null;
 
-function renderServers(servers) {
+const hhmmss = (ts) => new Date(ts).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+const dmy = (ts) => new Date(ts).toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' });
+
+function updateBadge(u, job) {
+  if (job?.state === 'running') return el('span', { class: 'upd-badge run', text: '\u29D7 AGGIORNAMENTO IN CORSO' });
+  if (!u) return null;
+  if (u.error && !u.updatable) return el('span', { class: 'upd-badge off', title: u.error, text: 'NON AGGIORNABILE' });
+  if (u.error) return el('span', { class: 'upd-badge err', title: u.error, text: '\u26A0 CONTROLLO FALLITO' });
+  if (u.behind > 0) return el('span', { class: 'upd-badge new', text: `\u2B06 ${u.behind} ${u.behind === 1 ? 'NOVITA\'' : 'NOVITA\''} NEL REPOSITORY` });
+  if (u.imageRebuilt || u.imageOlderThanCode) return el('span', { class: 'upd-badge new', text: '\u2B06 DA RICOSTRUIRE E RIAVVIARE' });
+  return el('span', { class: 'upd-badge ok', text: '\u2713 AGGIORNATO' });
+}
+
+function updateBlock(srv) {
+  const u = updates.get(srv.game);
+  const job = updJobs.get(srv.game);
+  const badge = updateBadge(u, job);
+  if (!badge && !job) return null;
+  const box = el('div', { class: 'upd' });
+  const head = el('div', { class: 'upd-head' }, badge);
+  if (u?.local) {
+    head.append(el('span', { class: 'upd-ver', text: u.behind > 0 ? `${u.branch} \u00B7 in esecuzione ${u.local} \u2192 disponibile ${u.remote}` : `${u.branch} \u00B7 versione ${u.local}` }));
+  }
+  const running = job?.state === 'running';
+  const busyOther = [...updJobs.values()].some((j) => j.state === 'running');
+  if (u?.updatable && !running && (u.available || u.error)) {
+    const btn = el('button', { class: 'srv-btn upd-btn', type: 'button', text: '\u2B06 AGGIORNA E RIAVVIA' });
+    btn.disabled = busyOther;
+    btn.addEventListener('click', () => startServerUpdate(srv, btn));
+    head.append(btn);
+  }
+  box.append(head);
+
+  const why = [];
+  if (u?.imageRebuilt) why.push('esiste gia\' un\'immagine piu\' nuova di quella in esecuzione');
+  if (u?.imageOlderThanCode && !u.behind) why.push('il codice scaricato sul server e\' piu\' recente dell\'immagine in esecuzione');
+  if (u?.ahead) why.push(`il server ha ${u.ahead} commit locali non presenti nel repository`);
+  if (u?.error && u.updatable) why.push(u.error);
+  if (why.length) box.append(el('p', { class: 'upd-why', text: why.join(' \u00B7 ') }));
+
+  if (u?.commits?.length) {
+    const det = el('details', { class: 'upd-commits' });
+    det.open = updOpen.has(srv.game);
+    det.addEventListener('toggle', () => { if (det.open) updOpen.add(srv.game); else updOpen.delete(srv.game); });
+    det.append(el('summary', { text: `Cosa cambia (${u.commits.length}${u.behind > u.commits.length ? ` di ${u.behind}` : ''})` }));
+    const ul = el('ul');
+    for (const c of u.commits) {
+      const sha = u.repo?.startsWith('https://')
+        ? el('a', { href: `${u.repo}/commit/${c.sha}`, target: '_blank', rel: 'noopener noreferrer', text: c.sha })
+        : el('code', { text: c.sha });
+      ul.append(el('li', {}, sha, el('span', { class: 'upd-date', text: ` ${dmy(c.ts)} ` }), el('span', { text: c.message })));
+    }
+    det.append(ul);
+    box.append(det);
+  }
+
+  if (job) {
+    const label = { running: 'In corso: git pull, build dell\'immagine e riavvio...', done: `Completato alle ${hhmmss(job.finishedAt)}${job.to ? `: ora in esecuzione ${job.to}` : ''}.`, failed: `Fallito: ${job.error || 'errore'}. Il server resta sulla versione precedente se la build non e' finita.` }[job.state];
+    const det = el('details', { class: `upd-log ${job.state}` });
+    det.open = running || updOpen.has(`log:${srv.game}`);
+    det.addEventListener('toggle', () => { if (det.open) updOpen.add(`log:${srv.game}`); else updOpen.delete(`log:${srv.game}`); });
+    const pre = el('pre', { text: (job.log || []).join('\n') || '...' });
+    det.append(el('summary', { text: label }), pre);
+    box.append(det);
+    requestAnimationFrame(() => { pre.scrollTop = pre.scrollHeight; });
+  }
+  return box;
+}
+
+function renderServers(servers = lastServers) {
+  lastServers = servers;
   const box = $('servers');
   box.replaceChildren();
   if (!servers.length) {
@@ -354,7 +431,9 @@ function renderServers(servers) {
   }
   for (const srv of servers) {
     const on = srv.state === 'running';
+    const updating = updJobs.get(srv.game)?.state === 'running';
     const btn = el('button', { class: `srv-btn ${on ? 'stop' : 'start'}`, type: 'button', text: on ? '\u23FB SPEGNI' : '\u25B6 ACCENDI' });
+    btn.disabled = updating;
     btn.addEventListener('click', () => serverCommand(srv.game, on ? 'stop' : 'start', btn));
     box.append(el('div', { class: `srv ${on ? 'on' : 'off'}` },
       el('span', { class: `led ${on ? '' : 'FULL'}` }),
@@ -362,7 +441,8 @@ function renderServers(servers) {
         el('b', { text: srv.title }),
         el('span', { text: `${srv.container} \u00B7 ${srv.status}` })),
       el('span', { class: 'srv-state', text: STATE_LABEL[srv.state] || srv.state.toUpperCase() }),
-      btn));
+      btn,
+      updateBlock(srv)));
   }
 }
 
@@ -389,6 +469,80 @@ async function serverCommand(game, action, btn) {
     serversBusy = false;
     refreshServers();
   }
+}
+
+// ------------------- aggiornamenti dai repository (solo admin) ---------------
+function renderUpdStatus() {
+  const s = $('upd-status');
+  const n = [...updates.values()].filter((u) => u.available).length;
+  if (updMeta.error) s.textContent = `AGGIORNAMENTI: ${updMeta.error}`;
+  else if (updMeta.checking) s.textContent = 'AGGIORNAMENTI: controllo dei repository in corso...';
+  else if (!updMeta.lastCheck) s.textContent = 'AGGIORNAMENTI: in attesa del primo controllo...';
+  else s.textContent = `AGGIORNAMENTI: ${n ? `${n} ${n === 1 ? 'server da aggiornare' : 'server da aggiornare'}` : 'tutto aggiornato'} \u00B7 controllato alle ${hhmmss(updMeta.lastCheck)}`;
+  s.classList.toggle('has-new', n > 0);
+  $('upd-check').disabled = updMeta.checking || Boolean(updMeta.error && /configurat/.test(updMeta.error));
+}
+
+// ricontrolla presto mentre qualcosa e' in corso, altrimenti ogni 30 secondi
+function scheduleUpdates() {
+  clearTimeout(updTimer);
+  const active = updMeta.checking || [...updJobs.values()].some((j) => j.state === 'running');
+  updTimer = setTimeout(refreshUpdates, active ? 4_000 : 30_000);
+}
+
+async function refreshUpdates() {
+  try {
+    const r = await api('/api/admin/updates');
+    updates = new Map(r.updates.map((u) => [u.game, u]));
+    updMeta = { checking: r.checking, lastCheck: r.lastCheck, error: null };
+    // avanzamento degli aggiornamenti in corso (e di quelli appena finiti, per mostrarne l'esito)
+    await Promise.all(r.updates.filter((u) => u.job && (u.job.state === 'running' || updJobs.get(u.game)?.state === 'running'))
+      .map(async (u) => {
+        const before = updJobs.get(u.game)?.state;
+        const { job } = await api(`/api/admin/servers/${encodeURIComponent(u.game)}/update`);
+        if (!job) return;
+        updJobs.set(u.game, job);
+        if (before === 'running' && job.state !== 'running') {
+          toast(job.state === 'done' ? `${u.title}: aggiornato e riavviato.` : `${u.title}: aggiornamento fallito.`, 6000);
+          refreshServers();
+        }
+      }));
+  } catch (e) {
+    updMeta = { ...updMeta, checking: false, error: e.message };
+  }
+  renderUpdStatus();
+  if (!serversBusy) renderServers();
+  scheduleUpdates();
+}
+
+async function startServerUpdate(srv, btn) {
+  const u = updates.get(srv.game);
+  const what = u?.behind ? `${u.behind} ${u.behind === 1 ? 'novita\'' : 'novita\''} dal repository` : 'la versione attuale del codice';
+  // eslint-disable-next-line no-alert
+  if (!window.confirm(`Aggiornare ${srv.title} con ${what}?\n\nIl server verra' ricostruito e riavviato: chi sta giocando verra' disconnesso per qualche istante. A fine aggiornamento il server resta acceso.`)) return;
+  btn.disabled = true;
+  btn.textContent = 'AVVIO...';
+  try {
+    const { job } = await api(`/api/admin/servers/${encodeURIComponent(srv.game)}/update`, { method: 'POST' });
+    updJobs.set(srv.game, job);
+    toast(`${srv.title}: aggiornamento avviato.`);
+  } catch (e) {
+    toast(e.message);
+  }
+  renderServers();
+  scheduleUpdates();
+}
+
+async function checkNow() {
+  $('upd-check').disabled = true;
+  try {
+    await api('/api/admin/updates/check', { method: 'POST' });
+    updMeta.checking = true;
+    renderUpdStatus();
+  } catch (e) {
+    toast(e.message);
+  }
+  scheduleUpdates();
 }
 
 // ----------------------- giocatori online (solo admin) ----------------------
@@ -569,7 +723,11 @@ async function main() {
   if (me.user.isAdmin) {
     $('admin-panel').hidden = false;
     makeFoldable($('admin-panel'), $('admin-panel').querySelector('.admin-head'), 'admin');
+    $('online-panel').hidden = false;
+    makeFoldable($('online-panel'), $('online-panel').querySelector('.admin-head'), 'online');
+    $('upd-check').addEventListener('click', checkNow);
     refreshServers();
+    refreshUpdates();
     refreshOnline();
     setInterval(refreshServers, 10_000);
     setInterval(refreshOnline, 10_000);

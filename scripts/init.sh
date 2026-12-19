@@ -65,6 +65,7 @@ ensure() {
 }
 ensure ORCH_TOKEN "$(rand 48)"     # lobby -> orchestratore
 ensure GUARD_TOKEN "$(rand 48)"    # orchestratore -> guardia del socket Docker
+ensure UPDATER_TOKEN "$(rand 48)"  # orchestratore -> updater (aggiornamenti dei giochi dai repository)
 ensure TOTP_KEY "$(rand 48)"      # cifra i segreti della verifica in due passaggi (non cambiarla: le 2FA attive smetterebbero di funzionare)
 ensure REQUIRE_2FA admin            # 2FA obbligatoria: off | admin | all
 ensure PG_METRICS_PASSWORD "$(rand 40)"      # utente PostgreSQL "metrics" (solo pg_monitor) per il monitoring

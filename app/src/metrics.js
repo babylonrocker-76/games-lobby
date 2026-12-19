@@ -72,7 +72,7 @@ export const countLogin = (result) => loginAttempts.inc({ result });
 export const count2fa = (result) => twofaAttempts.inc({ result });
 export function countAuthEvent(event) {
   if (AUTH_EVENTS.has(event)) authEvents.inc({ event });
-  else if (/^srv_(start|stop):/.test(event)) authEvents.inc({ event: event.split(':')[0] });
+  else if (/^srv_(start|stop|update):/.test(event)) authEvents.inc({ event: event.split(':')[0] });
 }
 
 // -------------------------------- giochi ------------------------------------

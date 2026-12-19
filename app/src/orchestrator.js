@@ -27,7 +27,7 @@ async function call(method, path) {
   const body = await r.json().catch(() => ({}));
   if (!r.ok) {
     const err = new Error(body.error ? `Orchestratore: ${body.error}` : `Orchestratore: errore ${r.status}`);
-    err.status = [403, 404, 429].includes(r.status) ? r.status : 502;
+    err.status = [400, 403, 404, 409, 429, 503].includes(r.status) ? r.status : 502;
     err.expose = true;
     throw err;
   }
@@ -45,6 +45,16 @@ export async function listServers() {
 
 export async function serverAction(game, action) {
   const res = await call('POST', `/v1/servers/${encodeURIComponent(game)}/${action}`);
+  await redis.del(CACHE_KEY);
+  return res;
+}
+
+// ---- aggiornamenti dei giochi dai loro repository (updater dietro l'orchestratore)
+export const listUpdates = () => call('GET', '/v1/updates');
+export const checkUpdates = () => call('POST', '/v1/updates/check');
+export const updateJob = (game) => call('GET', `/v1/servers/${encodeURIComponent(game)}/update`);
+export async function startUpdate(game) {
+  const res = await call('POST', `/v1/servers/${encodeURIComponent(game)}/update`);
   await redis.del(CACHE_KEY);
   return res;
 }
