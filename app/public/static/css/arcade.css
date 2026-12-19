@@ -292,6 +292,12 @@ body.play-portrait { overscroll-behavior: none; }
 /* ---------- schermo intero su telefono (body.fs, attivato all'avvio della partita) ---------- */
 .screen-wrap { position: relative; }
 .fs-exit { display: none; }
+/* telefono fuori dallo schermo intero: pulsante per tornarci, anche a partita in corso */
+.hud:has(.fs-enter:not([hidden])) { position: relative; z-index: 2; }
+.fs-enter { display: grid; place-items: center; flex: none; width: 34px; height: 34px; margin: -.35rem 0; padding: 0; border: 2px solid var(--c); border-radius: 8px; background: color-mix(in srgb, var(--c) 18%, transparent); color: #fff; cursor: pointer; box-shadow: 0 0 10px color-mix(in srgb, var(--c) 60%, transparent); }
+.fs-enter svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.fs-enter[hidden], body.fs .fs-enter { display: none; }
+#resume-btn[hidden], #start-btn[hidden] { display: none; }
 body.fs { overflow: hidden; overscroll-behavior: none; }
 body.fs .screen-frame {
   position: fixed; inset: 0; z-index: 90; margin: 0; width: auto; max-width: none; border: 0; border-radius: 0; box-shadow: none;
