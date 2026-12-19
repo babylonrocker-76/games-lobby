@@ -33,10 +33,12 @@ if (wantsTouchPad() && mountTouchPad($('touch-pad'), mod?.TOUCH_PAD)) {
 // Sempre a tutta pagina via CSS (body.fs); dove il browser lo consente (Android, tablet)
 // anche il vero schermo intero, senza barre, con l'orientamento giusto per il gioco.
 let nativeFs = false;
+let paused = false; // partita ferma perche' si e' usciti dallo schermo intero a meta'
 function enterFullscreen() {
   if (document.body.classList.contains('fs')) return;
   document.body.classList.add('fs');
   $('fs-exit').hidden = false;
+  $('fs-enter').hidden = true;
   const root = document.documentElement;
   if (root.requestFullscreen && !document.fullscreenElement) {
     root.requestFullscreen({ navigationUI: 'hide' }).then(() => {
@@ -46,17 +48,46 @@ function enterFullscreen() {
   }
 }
 function exitFullscreen() {
+  const wasFs = document.body.classList.contains('fs');
   document.body.classList.remove('fs');
   $('fs-exit').hidden = true;
+  // sul telefono resta sempre un pulsante per tornare a schermo intero
+  $('fs-enter').hidden = !document.body.classList.contains('has-pad');
   if (nativeFs && document.fullscreenElement) document.exitFullscreen().catch(() => {});
   nativeFs = false;
+  // uscita a partita in corso (spesso per sbaglio): il gioco si ferma e aspetta
+  if (wasFs && instance && runId && !paused) pauseGame();
 }
 $('fs-exit').addEventListener('click', exitFullscreen);
+$('fs-enter').addEventListener('click', () => { if (paused) resumeGame(); else enterFullscreen(); });
+$('fs-enter').hidden = !document.body.classList.contains('has-pad');
 // uscita col gesto "indietro" di Android: si torna anche alla pagina normale
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && nativeFs) { nativeFs = false; exitFullscreen(); } });
 
+function pauseGame() {
+  paused = true;
+  instance.stop();
+  $('ov-title').textContent = 'PAUSA';
+  $('ov-text').textContent = 'Sei uscito dallo schermo intero';
+  startBtn.hidden = true;
+  resumeBtn.hidden = false;
+  overlay.hidden = false;
+  resumeBtn.focus();
+}
+function resumeGame() {
+  // prima di tutto, finche' vale il tocco: il browser lo chiede per il vero schermo intero
+  if (document.body.classList.contains('has-pad')) enterFullscreen();
+  paused = false;
+  resumeBtn.hidden = true;
+  startBtn.hidden = false;
+  overlay.hidden = true;
+  if (instance && runId && !document.hidden) instance.start();
+}
+
 const overlay = $('overlay');
 const startBtn = $('start-btn');
+const resumeBtn = $('resume-btn');
+resumeBtn.addEventListener('click', resumeGame);
 
 function setOverlay(title, text, button) {
   $('ov-title').textContent = title;
@@ -134,7 +165,7 @@ async function startGame() {
 
 startBtn.addEventListener('click', startGame);
 document.addEventListener('visibilitychange', () => {
-  if (!instance || !runId) return;
+  if (!instance || !runId || paused) return;
   if (document.hidden) instance.stop(); else instance.start();
 });
 
