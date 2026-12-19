@@ -16,6 +16,7 @@
 import { createLoop, Input, glow, noGlow, bindPointers, buzz } from './engine.js';
 import { createWarAudio } from './fronte-audio.js?v=2';
 import { createSkyBattle, drawSkyScene } from './fronte-cielo.js?v=2';
+import { smoothPath, pathTool, drawRamp, drawLaneGuide, drawGuides, tracePath } from './pinball-rails.js?v=1';
 import { POSTER_H, seeded, cachedLayer, fitFont, drawLogo, drawPlate, drawCabinet, cabinetLayout, scanlines, vignette, throttled } from './pinball-poster.js?v=1';
 
 export const SIZE = Object.freeze({ w: 450, h: 800 });
@@ -57,7 +58,7 @@ const RANKS = ['RECLUTA', 'CAPORALE', 'SERGENTE', 'TENENTE', 'CAPITANO', 'MAGGIO
 const seg = (list, x1, y1, x2, y2, kind = 'wall') => list.push({ x1, y1, x2, y2, kind });
 function arcWalls(list, cx, cy, r, x0) {
   let px = x0; let py = cy;
-  for (let a = 190; a <= 360; a += 10) {
+  for (let a = 185; a <= 360; a += 5) {
     const x = cx + Math.cos((a * Math.PI) / 180) * r; const y = cy + Math.sin((a * Math.PI) / 180) * r;
     seg(list, px, py, x, y); px = x; py = y;
   }
@@ -113,7 +114,7 @@ const TANK_Y = 172;
 const TANK_X0 = 140;
 const TANK_X1 = 282;
 // rampa di ritorno (multiball): sopra la valle, giu' fino alla paletta sinistra
-const RAMP_BACK = [[314, 392], [338, 250], [318, 150], [226, 92], [132, 150], [100, 260], [92, 420], [96, 560], [106, 650]];
+const RAMP_BACK = smoothPath([[314, 392], [338, 250], [318, 150], [226, 92], [132, 150], [100, 260], [92, 420], [96, 560], [106, 650]]);
 const RAMP_BACK_TIME = 1.0;
 // giro completo attorno a un centro (il "giro della morte" dei circuiti sopraelevati)
 function loopPts(cx, cy, r, a0, turns, dir = 1) {
@@ -125,7 +126,7 @@ function loopPts(cx, cy, r, a0, turns, dir = 1) {
 }
 // circuito del PONTE: su a sinistra, giro della morte sopra le batterie, giu' a destra fino alla paletta destra
 const PONTE_MOUTH = { x1: 98, x2: 150, y2: 404 };
-const PONTE_PATH = [[124, 392], [116, 300], [104, 210], [134, 128], [194, 82], ...loopPts(226, 64, 32, Math.PI * 0.85, 1.15, 1), [300, 70], [360, 108], [392, 180], [388, 300], [388, 450], [372, 540], [338, 628]];
+const PONTE_PATH = smoothPath([[124, 392], [116, 300], [104, 210], [134, 128], [194, 82], ...loopPts(226, 64, 32, Math.PI * 0.85, 1.15, 1), [300, 70], [360, 108], [392, 180], [388, 300], [388, 450], [372, 540], [338, 628]]);
 const PONTE_TIME = 2.1;
 const PONTE_OUT = { vx: -110, vy: 220 };
 
@@ -164,10 +165,10 @@ const FORT_TIME = 55; // secondi di assedio: poi arrivano i rinforzi nemici e si
 const AMMO = [0, 1, 2].map((i) => ({ x1: 170 + i * 32, x2: 196 + i * 32, y: 446 }));
 // rampe della fortezza (coordinate del suo schermo)
 const RONDA_MOUTH = { x1: 70, x2: 120, y2: 404 };
-const RONDA_PATH = [[95, 392], [84, 300], [58, 190], [86, 92], [150, 38], [215, 18], [282, 36], [340, 70], ...loopPts(378, 108, 22, Math.PI, 1, 1), [398, 210], [398, 420], [380, 540], [338, 628]];
+const RONDA_PATH = smoothPath([[95, 392], [84, 300], [58, 190], [86, 92], [150, 38], [215, 18], [282, 36], [340, 70], ...loopPts(378, 108, 22, Math.PI, 1, 1), [398, 210], [398, 420], [380, 540], [338, 628]]);
 const RONDA_TIME = 2.0;
 const TORRE_MOUTH = { x1: 300, x2: 350, y2: 404 };
-const TORRE_PATH = [[325, 392], [338, 300], [352, 236], ...loopPts(352, 196, 30, Math.PI / 2, 1.5, -1), [300, 120], [215, 160], [120, 120], [60, 190], [46, 260], [48, 430], [70, 540], [98, 628]];
+const TORRE_PATH = smoothPath([[325, 392], [338, 300], [352, 236], ...loopPts(352, 196, 30, Math.PI / 2, 1.5, -1), [300, 120], [215, 160], [120, 120], [60, 190], [46, 260], [48, 430], [70, 540], [98, 628]]);
 const TORRE_TIME = 2.2;
 const SPIN2 = { x: 325, y: 372 };
 const LOOT_SHOTS = ['ronda', 'torre', 'door', 'powder', 'ammo'];
@@ -176,10 +177,10 @@ const VORTEX = { x: 222, y: 286, r: 150, core: 22 };
 
 // percorsi nel "mondo": la valle va da y 0 a 800, la fortezza da -800 a 0
 // la strada sale sopra la corsia di lancio, entra nella fortezza dal bordo destro (fuori dal muro) e scavalca le mura in alto
-const RAMP_UP = [[314, 392], [336, 260], [342, 176], ...loopPts(376, 134, 26, Math.PI * 0.75, 1, 1), [372, 50], [428, -40], [432, -480], [424, -620], [372, -690], [UP_ENTRY.x, UP_ENTRY.y - SH]];
+const RAMP_UP = smoothPath([[314, 392], [336, 260], [342, 176], ...loopPts(376, 134, 30, Math.PI * 0.75, 1, 1), [372, 50], [428, -40], [432, -480], [424, -620], [372, -690], [UP_ENTRY.x, UP_ENTRY.y - SH]]);
 const RAMP_UP_TIME = 1.9;
 const RAMP_UP_LOW = RAMP_UP.filter(([, y]) => y >= -40); // tratto che si vede nella valle
-const PIPE = [[215, -10], [140, 20], [39, 110], [39, 480]];
+const PIPE = smoothPath([[215, -10], [140, 20], [39, 110], [39, 480]]);
 const PIPE_TIME = 0.9;
 
 const OPS = [
@@ -200,20 +201,9 @@ const ORBIT_PATH = (() => {
     pts.push([LOW_ARC.cx + Math.cos((a * Math.PI) / 180) * rr, LOW_ARC.cy + Math.sin((a * Math.PI) / 180) * rr]);
   }
   pts.push([39, 260], [39, 470]);
-  return pts;
+  return smoothPath(pts);
 })();
 const ORBIT_TIME = 1.1;
-function pathTool(path) {
-  const len = [0];
-  for (let i = 1; i < path.length; i++) len.push(len[i - 1] + Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]));
-  return (f) => {
-    const d = f * len[len.length - 1];
-    let i = 1;
-    while (i < len.length - 1 && len[i] < d) i++;
-    const t = (d - len[i - 1]) / (len[i] - len[i - 1] || 1);
-    return [path[i - 1][0] + (path[i][0] - path[i - 1][0]) * t, path[i - 1][1] + (path[i][1] - path[i - 1][1]) * t];
-  };
-}
 const rampBackPoint = pathTool(RAMP_BACK);
 const rampUpPoint = pathTool(RAMP_UP);
 const pipePoint = pathTool(PIPE);
@@ -231,24 +221,6 @@ function closest(px, py, x1, y1, x2, y2) {
 // ------------------------------ disegno: fondali ------------------------------
 function rnd(seed) { let s = seed; return () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; }
 
-function drawWalls(g, segs, main, sling) {
-  g.save(); g.lineCap = 'round';
-  for (const s of segs) {
-    if (s.kind === 'gate') continue;
-    g.shadowColor = s.kind === 'sling' ? RED : main; g.shadowBlur = 12;
-    g.strokeStyle = s.kind === 'sling' ? RED : main;
-    g.lineWidth = s.kind === 'sling' ? 6 : 5;
-    g.beginPath(); g.moveTo(s.x1, s.y1); g.lineTo(s.x2, s.y2); g.stroke();
-  }
-  g.shadowBlur = 0;
-  for (const s of segs) {
-    if (s.kind === 'gate') continue;
-    g.strokeStyle = s.kind === 'sling' ? '#ffd0c8' : sling; g.lineWidth = 1.2;
-    g.beginPath(); g.moveTo(s.x1, s.y1); g.lineTo(s.x2, s.y2); g.stroke();
-  }
-  g.restore();
-}
-
 function sandbags(g, x1, y1, x2, y2) {
   const n = Math.max(2, Math.round(Math.hypot(x2 - x1, y2 - y1) / 14));
   for (let i = 0; i < n; i++) {
@@ -259,37 +231,6 @@ function sandbags(g, x1, y1, x2, y2) {
   }
 }
 
-function offsetPath(g, path, off) {
-  g.beginPath();
-  path.forEach(([x, y], i) => {
-    const [nx, ny] = path[Math.min(i + 1, path.length - 1)]; const [qx, qy] = path[Math.max(i - 1, 0)];
-    const dx = nx - qx; const dy = ny - qy; const l = Math.hypot(dx, dy) || 1;
-    const ox = (-dy / l) * off; const oy = (dx / l) * off;
-    if (i) g.lineTo(x + ox, y + oy); else g.moveTo(x + ox, y + oy);
-  });
-}
-
-// rampa sopraelevata: fascia traslucida, traversine e due fili al neon del suo colore
-function drawRail(g, path, color, rgb, w = 15) {
-  g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
-  g.strokeStyle = `rgba(${rgb},0.13)`; g.lineWidth = w * 2;
-  g.beginPath(); path.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke();
-  // traversine
-  g.strokeStyle = `rgba(${rgb},0.35)`; g.lineWidth = 1.5;
-  for (let i = 1; i < path.length; i++) {
-    const [x0, y0] = path[i - 1]; const [x1, y1] = path[i];
-    const l = Math.hypot(x1 - x0, y1 - y0); const nx = -(y1 - y0) / (l || 1); const ny = (x1 - x0) / (l || 1);
-    for (let d = 0; d < l; d += 12) {
-      const x = x0 + ((x1 - x0) * d) / l; const y = y0 + ((y1 - y0) * d) / l;
-      g.beginPath(); g.moveTo(x - nx * w, y - ny * w); g.lineTo(x + nx * w, y + ny * w); g.stroke();
-    }
-  }
-  g.shadowColor = color; g.shadowBlur = 10; g.strokeStyle = color; g.lineWidth = 2;
-  for (const off of [-w, w]) { offsetPath(g, path, off); g.stroke(); }
-  g.shadowBlur = 0; g.strokeStyle = 'rgba(255,255,255,0.75)'; g.lineWidth = 0.8;
-  for (const off of [-w, w]) { offsetPath(g, path, off); g.stroke(); }
-  g.restore();
-}
 // le rampe stanno sopra a bunker, carro e cannoni: si disegnano dopo, su un livello a parte
 let railCache = {};
 function railsImage(which) {
@@ -298,12 +239,12 @@ function railsImage(which) {
   c.width = SW; c.height = SH;
   const g = c.getContext('2d');
   if (which === 'low') {
-    drawRail(g, PONTE_PATH, CYAN, '61,232,255', 13);
-    drawRail(g, RAMP_UP_LOW, LIME, '166,255,61');
+    drawRamp(g, PONTE_PATH, CYAN, { w: 13 });
+    drawRamp(g, RAMP_UP_LOW, LIME, { w: 14 });
   } else {
-    drawRail(g, RAMP_UP.slice(RAMP_UP_LOW.length - 1).map(([x, y]) => [x, y + SH]), LIME, '166,255,61');
-    drawRail(g, RONDA_PATH, MAGENTA, '255,61,240', 13);
-    drawRail(g, TORRE_PATH, VIOLET, '176,107,255', 13);
+    drawRamp(g, RAMP_UP.slice(RAMP_UP_LOW.length - 1).map(([x, y]) => [x, y + SH]), LIME, { w: 14, mouth: false });
+    drawRamp(g, RONDA_PATH, MAGENTA, { w: 13 });
+    drawRamp(g, TORRE_PATH, VIOLET, { w: 13 });
   }
   railCache[which] = c;
   return c;
@@ -368,20 +309,18 @@ function valleyImage() {
   }
   // tubo di ritorno dalla fortezza (lungo il muro sinistro)
   g.save(); g.strokeStyle = 'rgba(143,184,208,0.18)'; g.lineWidth = 22; g.lineCap = 'round';
-  g.beginPath(); PIPE.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, Math.max(0, y)))); g.stroke();
+  tracePath(g, PIPE); g.stroke();
   g.strokeStyle = 'rgba(143,184,208,0.4)'; g.lineWidth = 1;
-  for (const off of [-11, 11]) { offsetPath(g, PIPE, off); g.stroke(); }
+  for (const off of [-11, 11]) { tracePath(g, PIPE, off); g.stroke(); }
   g.restore();
   // trincea (guida tratteggiata)
-  g.save(); g.setLineDash([3, 7]); g.strokeStyle = 'rgba(255,178,56,0.35)'; g.lineWidth = 2;
-  g.beginPath(); ORBIT_PATH.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke();
-  g.restore();
+  drawLaneGuide(g, ORBIT_PATH, AMBER, 0.4);
   // binario del carro
   g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 22; g.beginPath(); g.moveTo(TANK_X0 - 30, TANK_Y); g.lineTo(TANK_X1 + 30, TANK_Y); g.stroke();
   g.strokeStyle = 'rgba(110,92,56,0.5)'; g.lineWidth = 1;
   for (let x = TANK_X0 - 30; x < TANK_X1 + 30; x += 7) { g.beginPath(); g.moveTo(x, TANK_Y - 10); g.lineTo(x, TANK_Y - 6); g.moveTo(x, TANK_Y + 6); g.lineTo(x, TANK_Y + 10); g.stroke(); }
   // muri: binari metallici al neon ambra, sacchi di sabbia sugli slingshot
-  drawWalls(g, LOW.segs, AMBER, '#fff0d0');
+  drawGuides(g, LOW.segs, AMBER, RED, '#fff0d0', '#ffd0c8');
   sandbags(g, 76, 520, 108, 606); sandbags(g, 354, 520, 322, 606);
   // scritte del tavolo
   g.globalAlpha = 0.65; g.textAlign = 'center'; g.textBaseline = 'top';
@@ -453,7 +392,7 @@ function fortressImage() {
   g.fillStyle = VIOLET; g.fillText('TORRE', 325, 416);
   g.fillStyle = GOLD; g.fillText('MUNIZIONI', 215, 462);
   g.restore();
-  drawWalls(g, UP.segs, '#c9b48a', '#fff4dc');
+  drawGuides(g, UP.segs, '#c9b48a', RED, '#fff4dc', '#ffd0c8');
   sandbags(g, 76, 520, 108, 606); sandbags(g, 354, 520, 322, 606);
   fortCache = c;
   return c;
