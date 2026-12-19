@@ -6,8 +6,8 @@
 // Pensato prima di tutto per il telefono: la barra di controllo sotto lo schermo (o il dito sullo schermo)
 // sposta l'eroe, si spara da soli, il pulsante BOMBARDA (o un secondo dito) chiama l'artiglieria. Tra un'ondata e l'altra c'e' l'ARMERIA.
 import { createLoop, Input, bindPointers, buzz } from './engine.js';
-import * as A from './bastione-art.js?v=3';
-import { drawBoss, previewBoss } from './bastione-boss.js?v=1';
+import * as A from './bastione-art.js?v=4';
+import { drawBoss, previewBoss } from './bastione-boss.js?v=2';
 import { createBastioneAudio } from './bastione-audio.js?v=2';
 
 export const SIZE = Object.freeze({ w: 450, h: 800 });
@@ -175,6 +175,7 @@ export function createGame(canvas, hooks) {
   const MOBILE = Boolean(window.matchMedia?.('(pointer: coarse)').matches);
   const fitDpr = clamp(((canvas.getBoundingClientRect().height || H) / H) * (window.devicePixelRatio || 1), 1, MOBILE ? 1.5 : 2.5);
   let DPR = 1;
+  if (MOBILE) A.setSpriteScale(1.5); // sprite meno pesanti: la tela sul telefono e' al massimo 1.5x
   // q 2 = tutto (desktop), 1 = telefono (niente scanline e bagliori sulle scritte), 0 = telefono lento (meno luci)
   let q = MOBILE ? 1 : 2;
   // terreno precomposto: sfondo + circuiti + macchie in un'unica immagine (una sola copia a schermo intero per frame)
@@ -187,12 +188,29 @@ export function createGame(canvas, hooks) {
     gg.drawImage(A.circuits().c, 0, 0, W, WALL_Y);
     gg.globalCompositeOperation = 'source-over'; gg.globalAlpha = 1;
     gg.drawImage(decal, 0, 0, W, WALL_Y);
-    if (q < 2) gg.drawImage(A.overlay().c, 0, 0, W, H);
+    if (q < 2) {
+      gg.drawImage(A.overlay().c, 0, 0, W, H);
+      // sul telefono questi strati grandi servono solo qui: si liberano (si rifanno se serve ricostruire)
+      A.dropSprite('bg'); A.dropSprite('circuits'); A.dropSprite('overlay');
+    }
   }
   function setQuality(dpr, quality) {
     DPR = dpr; q = quality; A.Q.glow = q >= 2;
     canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
     groundCv.width = canvas.width; groundCv.height = canvas.height;
+    rebuildGround();
+  }
+  // Memoria grafica persa (il telefono puo' toglierla al browser sotto carico): tutte le tele tornano vuote e
+  // si vedrebbe solo una parte del gioco su fondo nero o bianco. Al ripristino si rifanno sprite e terreno.
+  let needRecover = false;
+  const recover = () => { needRecover = true; };
+  A.onSpritesLost(recover);
+  for (const c of [canvas, groundCv, decal]) c.addEventListener('contextrestored', recover);
+  const onVisible = () => { if (document.visibilityState === 'visible') recover(); };
+  document.addEventListener('visibilitychange', onVisible);
+  function doRecover() {
+    needRecover = false;
+    A.clearSprites();
     rebuildGround();
   }
   // le macchie vanno sia sulla tela di riserva (per ricostruire il terreno) sia sul terreno a schermo
@@ -1485,6 +1503,8 @@ export function createGame(canvas, hooks) {
   // (fino a 1x) e poi gli effetti; misura solo i frame veri (niente pause o schede in background)
   const perf = { last: 0, sum: 0, n: 0 };
   function frame() {
+    if (ctx.isContextLost?.()) return; // si aspetta il ripristino (evento contextrestored)
+    if (needRecover) doRecover();
     const now = performance.now(); const gap = now - perf.last; perf.last = now;
     if (s.phase === 'wave' && gap > 0 && gap < 250) {
       perf.sum += gap; perf.n++;
@@ -1506,8 +1526,8 @@ export function createGame(canvas, hooks) {
     start() { loop.start(); },
     stop() { loop.stop(); },
     quality: () => ({ dpr: DPR, q }),
-    destroy() { window.removeEventListener('pad-slider', onSlider); loop.stop(); input.destroy(); pointers.destroy(); canvas.removeEventListener('pointermove', onMouse); snd.stopAll(); },
+    destroy() { window.removeEventListener('pad-slider', onSlider); document.removeEventListener('visibilitychange', onVisible); A.onSpritesLost(null); loop.stop(); input.destroy(); pointers.destroy(); canvas.removeEventListener('pointermove', onMouse); snd.stopAll(); },
     // solo per le prove automatiche (screenshot e simulazioni): non cambia nulla nel gioco
-    _test: { s, draw: () => render(), step(dt) { update(dt); }, shop: shopActions, special: useSpecial, startWave, openShop, tap: tapShop, TURRETS, WEAPONS },
+    _test: { s, draw: () => render(), frame: () => frame(), step(dt) { update(dt); }, shop: shopActions, special: useSpecial, startWave, openShop, tap: tapShop, TURRETS, WEAPONS },
   };
 }

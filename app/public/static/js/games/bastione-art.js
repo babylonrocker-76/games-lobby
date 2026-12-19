@@ -10,7 +10,7 @@ export const WALK_Y = 652; // camminamento dell'eroe
 export const SLOT_X = Object.freeze([45, 135, 225, 315, 405]);
 export const SLOT_Y = 606;
 const TAU = Math.PI * 2;
-const SS = 2; // risoluzione degli sprite
+let SS = 2; // risoluzione degli sprite (sui telefoni 1.5: meno memoria grafica)
 
 export const GOLD = '#ffd23a';
 export const CYAN = '#3af0ff';
@@ -23,16 +23,26 @@ export function rng(seed) { let s = seed; return () => { s = (s * 16807) % 21474
 
 // ------------------------------ sprite in cache -------------------------------
 const cache = new Map();
+// Se il telefono perde la memoria grafica (contesto della tela perso, succede sotto carico o con poca memoria)
+// le tele in cache tornano vuote: si avvisa il gioco, che svuota la cache e ridisegna tutto.
+let onLost = null;
+export function onSpritesLost(fn) { onLost = fn; }
+const watchLoss = (c) => c.addEventListener?.('contextrestored', () => onLost?.());
+export function clearSprites() { cache.clear(); bgCache = null; circuitCache = null; wallCache.clear(); }
+export function setSpriteScale(v) { if (v !== SS) { SS = v; clearSprites(); } }
+export function dropSprite(key) { cache.delete(key); if (key === 'bg') bgCache = null; if (key === 'circuits') circuitCache = null; }
 function tint(src, color) {
   const c = document.createElement('canvas'); c.width = src.width; c.height = src.height;
   const g = c.getContext('2d');
   g.drawImage(src, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = color; g.fillRect(0, 0, c.width, c.height);
   return c;
 }
-export function sprite(key, w, h, draw, scale = SS) {
+export function sprite(key, w, h, draw, scale) {
+  if (scale === undefined) scale = SS;
   let s = cache.get(key);
   if (s) return s;
   const c = document.createElement('canvas'); c.width = Math.ceil(w * scale); c.height = Math.ceil(h * scale);
+  watchLoss(c);
   const g = c.getContext('2d'); g.scale(scale, scale); g.translate(w / 2, h / 2); draw(g);
   s = { c, w, h, white: null };
   cache.set(key, s);
