@@ -12,10 +12,10 @@ import { createBastioneAudio } from './bastione-audio.js?v=2';
 
 export const SIZE = Object.freeze({ w: 450, h: 800 });
 // pulsantiera touch sotto lo schermo (play.js): ogni tasto simula un tasto della tastiera
-// la barra di controllo: il dito sulla barra dice dove deve stare l'eroe (sinistra/destra), precisa e senza coprire il campo
+// la barra di controllo su tutta la larghezza: il dito sulla barra dice dove deve stare l'eroe (sinistra/destra),
+// si usa con un pollice o con tutti e due; la BOMBARDA si tocca sul pannello in basso a destra del gioco
 export const TOUCH_PAD = Object.freeze([
   { slider: true, label: 'TRASCINA PER MUOVERTI', color: '#00f0ff', side: 'l' },
-  { code: 'Space', label: 'BOMBARDA', color: '#ff4a1a', wide: true, side: 'r' },
 ]);
 
 const { W, H, WALL_Y, WALK_Y, SLOT_X, SLOT_Y, GOLD, CYAN, PINK } = A;
@@ -542,7 +542,7 @@ export function createGame(canvas, hooks) {
       if (s.phase === 'shop') { tapShop(pt.x, pt.y); pt.steer = false; return; }
       if (s.phase === 'over') return;
       const sb = SPECIAL_BTN;
-      if (pt.x > sb.x - 6 && pt.x < sb.x + sb.w && pt.y > sb.y - 10 && pt.y < sb.y + sb.h) { useSpecial(); pt.steer = false; return; }
+      if (pt.x > sb.x - 12 && pt.y > sb.y - 32) { s.specialPress = 0.18; useSpecial(); pt.steer = false; return; }
       if (pointers && [...pointers.active.values()].filter((p) => p.steer).length >= 1) { useSpecial(); pt.steer = false; return; }
       pt.steer = true;
       s.hero.tx = clamp(pt.x, 18, W - 18); s.hero.mouse = true; s.touchX = pt.x; s.touchT = 0.6;
@@ -1282,14 +1282,19 @@ export function createGame(canvas, hooks) {
     // pulsante bombarda (grande, per il pollice)
     const sb = SPECIAL_BTN; const on = s.specials > 0 && s.phase === 'wave' && !s.bombard;
     const pulse = on ? 0.5 + Math.sin(s.t * 4) * 0.5 : 0;
-    A.holoPanel(ctx, sb.x, sb.y - 24, sb.w, sb.h + 20, on ? '#ff6a1f' : '#555', on ? `rgba(60,16,4,${0.75 + pulse * 0.15})` : 'rgba(20,20,24,0.8)', 10);
+    // pulsante BOMBARDA con i colpi rimasti: si preme qui (rimpicciolisce un attimo quando lo tocchi)
+    const pr = Math.max(0, s.specialPress || 0) / 0.18; s.specialPress = Math.max(0, (s.specialPress || 0) - 1 / 60);
+    ctx.save(); ctx.translate(sb.x + sb.w / 2, sb.y + sb.h / 2 - 12); ctx.scale(1 - pr * 0.06, 1 - pr * 0.06); ctx.translate(-(sb.x + sb.w / 2), -(sb.y + sb.h / 2 - 12));
+    A.holoPanel(ctx, sb.x, sb.y - 24, sb.w, sb.h + 20, on ? (pr > 0 ? '#ffffff' : '#ff6a1f') : '#555', on ? `rgba(${60 + pr * 120},${16 + pr * 40},4,${0.75 + pulse * 0.15})` : 'rgba(20,20,24,0.8)', 10);
+    if (on && MOBILE) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.08 + pulse * 0.12; ctx.fillStyle = '#ff6a1f'; ctx.fillRect(sb.x + 3, sb.y - 21, sb.w - 6, sb.h + 14); ctx.restore(); }
     A.text(ctx, 'BOMBARDA', sb.x + sb.w / 2, sb.y - 14, on ? '#ffb080' : '#777', 9, 'center');
     for (let i = 0; i < 3; i++) {
       ctx.save(); const cx = sb.x + sb.w / 2 + (i - 1) * 26; const cy = sb.y + 22;
       if (i < s.specials) { ctx.shadowColor = '#ff6a1f'; ctx.shadowBlur = q > 1 ? 10 : 0; ctx.fillStyle = '#ff6a1f'; } else ctx.fillStyle = 'rgba(255,255,255,0.12)';
       ctx.beginPath(); ctx.arc(cx, cy, 8, 0, TAU); ctx.fill(); ctx.restore();
     }
-    A.text(ctx, s.phase === 'wave' && !MOBILE ? 'TOCCA' : '', sb.x + sb.w / 2, sb.y + 36, on ? '#ffd0b0' : '#555', 6, 'center', false);
+    A.text(ctx, s.phase !== 'wave' ? '' : s.specials <= 0 ? 'ESAURITA' : MOBILE ? 'TOCCA QUI' : 'SPAZIO', sb.x + sb.w / 2, sb.y + 36, on ? '#ffd0b0' : '#777', 7, 'center', false);
+    ctx.restore();
   }
   function drawBanner() {
     const b = s.banner;
@@ -1314,7 +1319,7 @@ export function createGame(canvas, hooks) {
       A.text(ctx, "PER MUOVERE L'EROE", W / 2, 460, '#fff', 8, 'center', false);
     }
     A.text(ctx, 'SPARA DA SOLO', W / 2, 478, '#7dff3a', 8, 'center', false);
-    A.text(ctx, MOBILE ? 'PULSANTE BOMBARDA = ARTIGLIERIA' : 'SPAZIO O BOMBARDA = ARTIGLIERIA', W / 2, 496, '#ffb080', 7, 'center', false);
+    A.text(ctx, MOBILE ? 'TOCCA BOMBARDA (IN BASSO A DESTRA) = ARTIGLIERIA' : 'SPAZIO O BOMBARDA = ARTIGLIERIA', W / 2, 496, '#ffb080', 7, 'center', false);
     A.text(ctx, 'NON FAR CADERE LO SCUDO DELLE MURA', W / 2, 514, RED, 8, 'center', false);
     // mano che indica di trascinare
     const hx = W / 2 + Math.sin(s.t * 2.5) * 60;

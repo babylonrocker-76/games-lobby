@@ -333,7 +333,7 @@ body.fs .overlay { inset: 0; border-radius: 0; }
 .pad-btn.on { background: color-mix(in srgb, var(--c) 70%, #000); border-width: 4px; box-shadow: 0 0 14px var(--c); }
 @media (max-width: 380px) { .pad-btn { height: 70px; } .pad-btn svg { width: 24px; height: 24px; } }
 /* barra di controllo orizzontale (es. ULTIMO BASTIONE): il dito sulla barra indica dove va il personaggio */
-.pad-slider { --c: var(--cyan); --x: .5; position: relative; flex: 5 1 0; min-width: 0; height: 80px; border: 2px solid var(--c); border-radius: 14px;
+.pad-slider { --c: var(--cyan); --x: .5; position: relative; flex: 5 1 0; min-width: 0; height: 88px; border: 2px solid var(--c); border-radius: 14px;
   background: linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.02)); touch-action: none; -webkit-tap-highlight-color: transparent; cursor: pointer; overflow: hidden; }
 .pad-slider .ps-track { position: absolute; left: 26px; right: 26px; top: 40%; height: 4px; margin-top: -2px; border-radius: 2px;
   background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--c) 55%, transparent) 0 2px, transparent 2px 10%), color-mix(in srgb, var(--c) 25%, transparent); }
