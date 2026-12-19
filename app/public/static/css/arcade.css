@@ -364,12 +364,18 @@ body.fs .overlay { inset: 0; border-radius: 0; }
 .pad-flipbar .fb-sub { font-family: var(--pixel); font-size: .42rem; letter-spacing: .12em; text-align: center; color: color-mix(in srgb, var(--c) 60%, #fff); opacity: .75; pointer-events: none; }
 .pad-flipbar .fb-sub:empty { display: none; }
 /* paletta disegnata: perno all'esterno, punta verso il centro come sul tavolo */
-.pad-flipbar .fb-ico { width: 54px; height: 14px; border-radius: 7px 3px 3px 7px; background: linear-gradient(90deg, #fff, color-mix(in srgb, var(--c) 70%, #fff));
-  box-shadow: 0 0 10px var(--c); margin: 0 0 14px; transform: rotate(18deg); transform-origin: 7px 50%; transition: transform .05s; pointer-events: none; }
-.pad-flipbar .fb-zone.r .fb-ico { border-radius: 3px 7px 7px 3px; transform: rotate(-18deg); transform-origin: calc(100% - 7px) 50%; }
+.pad-flipbar .fb-ico { display: block; width: 64px; height: 24px; margin: 0 0 10px; pointer-events: none; }
+.pad-flipbar .fb-ico svg { display: block; width: 100%; height: 100%; overflow: visible; transition: transform .05s; }
+.pad-flipbar .fb-ico path { fill: #fff; stroke: var(--c); stroke-width: 2; filter: drop-shadow(0 0 4px var(--c)); }
+.pad-flipbar .fb-ico circle { fill: var(--c); }
+/* a riposo la punta e' giu' verso il centro, premuta sale (come sul tavolo); le due restano sempre speculari */
+.pad-flipbar .fb-zone.l .fb-ico svg { transform-origin: 17% 50%; transform: rotate(24deg); }
+.pad-flipbar .fb-zone.r .fb-ico svg { transform-origin: 83% 50%; transform: rotate(-24deg); }
+.pad-flipbar .fb-zone.l .fb-ico { align-self: flex-start; margin-left: 18%; }
+.pad-flipbar .fb-zone.r .fb-ico { align-self: flex-end; margin-right: 18%; }
 .pad-flipbar .fb-zone.on { background: color-mix(in srgb, var(--c) 55%, #000); border-width: 4px; box-shadow: 0 0 16px var(--c), inset 0 0 18px var(--c); }
-.pad-flipbar .fb-zone.l.on .fb-ico { transform: rotate(-22deg); }
-.pad-flipbar .fb-zone.r.on .fb-ico { transform: rotate(22deg); }
+.pad-flipbar .fb-zone.l.on .fb-ico svg { transform: rotate(-14deg); }
+.pad-flipbar .fb-zone.r.on .fb-ico svg { transform: rotate(14deg); }
 .pad-flipbar .fb-zone.c { display: none; flex: 0 0 30%; }
 .pad-flipbar[data-mode="center"] .fb-zone.c { display: flex; }
 .pad-flipbar .fb-zone.c { background: linear-gradient(0deg, color-mix(in srgb, var(--c) 60%, #000) calc(var(--fill) * 100%), color-mix(in srgb, var(--c) 14%, rgba(10,6,20,.9)) 0); }
