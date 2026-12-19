@@ -130,6 +130,11 @@ function flipbar(b, send) {
     + '<div class="fb-zone r"><span class="fb-ico"></span><span class="fb-label"></span><span class="fb-sub"></span></div>'
     + '<div class="fb-launch"><span class="fb-label"></span><span class="fb-sub"></span></div>';
   const zones = { l: el.querySelector('.fb-zone.l'), c: el.querySelector('.fb-zone.c'), r: el.querySelector('.fb-zone.r') };
+  // paletta disegnata: perno grosso all'esterno, punta verso il centro (la destra e' lo specchio della sinistra)
+  for (const k of ['l', 'r']) {
+    zones[k].querySelector('.fb-ico').innerHTML = '<svg viewBox="0 0 64 24" aria-hidden="true"><g' + (k === 'r' ? ' transform="translate(64 0) scale(-1 1)"' : '') + '>'
+      + '<path d="M11 2 L59 9 A3 3 0 0 1 59 15 L11 22 A10 10 0 0 1 11 2 Z"/><circle cx="11" cy="12" r="3.5"/></g></svg>';
+  }
   const launchBox = el.querySelector('.fb-launch');
   for (const k of ['l', 'c', 'r']) zones[k].style.setProperty('--c', b[k]?.color || '#00f0ff');
   launchBox.style.setProperty('--c', b.c?.color || '#00f0ff');
