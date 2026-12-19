@@ -1,6 +1,6 @@
 // FRONTE DI FUOCO - il terzo livello: BATTAGLIA AEREA (sparatutto a scorrimento verticale).
 // Si gioca dentro il flipper: la pallina entra nella PISTA col DECOLLO acceso e il giocatore pilota
-// il caccia della Brigata Falco. Palette = sinistra/destra, LANCIO = bomba. Si spara da soli.
+// il caccia della Brigata Falco. Palette = sinistra/destra, BOMBA (al centro della barra touch) o SPAZIO = bomba. Si spara da soli.
 // Ondate di caccia, bombardieri, contraeree a terra e alla fine il COLOSSO, la fortezza volante
 // della Legione di Ferro. Tre colpi incassati e si torna al tavolo (col paracadute).
 import { glow, noGlow } from './engine.js';
@@ -629,7 +629,7 @@ export function createSkyBattle({ level = 1, snd, hooks }) {
       label(ctx, s.banner.sub, W / 2, 372, '#fff', 7, 'center');
       ctx.globalAlpha = 1;
     }
-    if (s.t < 4 && !s.end) label(ctx, 'PALETTE = VIRA   LANCIO = BOMBA', W / 2, 772, KHAKI, 7, 'center');
+    if (s.t < 4 && !s.end) label(ctx, 'PALETTE = VIRA   BOMBA (O SPAZIO) = SGANCIA', W / 2, 772, KHAKI, 7, 'center');
   }
 
   return {

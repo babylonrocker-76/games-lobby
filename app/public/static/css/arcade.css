@@ -354,6 +354,57 @@ body.fs .overlay { inset: 0; border-radius: 0; }
 .pad-slider.on .ps-thumb { background: var(--c); }
 @media (max-width: 380px) { .pad-slider { height: 70px; } }
 
+/* barra dei flipper (ARMATA STELLARE, FRONTE DI FUOCO): tutta la larghezza, un pollice per meta',
+   zona centrale solo quando serve (lancio durante il multiball, bomba nella battaglia aerea) */
+.pad-flipbar { --lc: var(--cyan); --fill: 0; position: relative; flex: 1 1 100%; min-width: 0; display: flex; gap: .4rem; height: 96px; touch-action: none; -webkit-tap-highlight-color: transparent; cursor: pointer; }
+.pad-flipbar .fb-zone { --c: var(--cyan); position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  border: 2px solid var(--c); border-radius: 16px; color: #fff; overflow: hidden;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c) 16%, transparent), rgba(255,255,255,.02)); transition: background .06s, box-shadow .06s; }
+.pad-flipbar .fb-label { font-family: var(--pixel); font-size: .62rem; letter-spacing: .12em; text-align: center; pointer-events: none; }
+.pad-flipbar .fb-sub { font-family: var(--pixel); font-size: .42rem; letter-spacing: .12em; text-align: center; color: color-mix(in srgb, var(--c) 60%, #fff); opacity: .75; pointer-events: none; }
+.pad-flipbar .fb-sub:empty { display: none; }
+/* paletta disegnata: perno all'esterno, punta verso il centro come sul tavolo */
+.pad-flipbar .fb-ico { width: 54px; height: 14px; border-radius: 7px 3px 3px 7px; background: linear-gradient(90deg, #fff, color-mix(in srgb, var(--c) 70%, #fff));
+  box-shadow: 0 0 10px var(--c); margin: 0 0 14px; transform: rotate(18deg); transform-origin: 7px 50%; transition: transform .05s; pointer-events: none; }
+.pad-flipbar .fb-zone.r .fb-ico { border-radius: 3px 7px 7px 3px; transform: rotate(-18deg); transform-origin: calc(100% - 7px) 50%; }
+.pad-flipbar .fb-zone.on { background: color-mix(in srgb, var(--c) 55%, #000); border-width: 4px; box-shadow: 0 0 16px var(--c), inset 0 0 18px var(--c); }
+.pad-flipbar .fb-zone.l.on .fb-ico { transform: rotate(-22deg); }
+.pad-flipbar .fb-zone.r.on .fb-ico { transform: rotate(22deg); }
+.pad-flipbar .fb-zone.c { display: none; flex: 0 0 30%; }
+.pad-flipbar[data-mode="center"] .fb-zone.c { display: flex; }
+.pad-flipbar .fb-zone.c { background: linear-gradient(0deg, color-mix(in srgb, var(--c) 60%, #000) calc(var(--fill) * 100%), color-mix(in srgb, var(--c) 14%, rgba(10,6,20,.9)) 0); }
+.pad-flipbar .fb-zone.c.on { background: linear-gradient(0deg, var(--c) calc(var(--fill) * 100%), color-mix(in srgb, var(--c) 55%, #000) 0); }
+.pad-flipbar .fb-zone.c.off { border-color: #555; filter: grayscale(1); opacity: .55; }
+.pad-flipbar .fb-dots { display: flex; gap: 6px; pointer-events: none; }
+.pad-flipbar .fb-dots:empty { display: none; }
+.pad-flipbar .fb-dots i { width: 11px; height: 11px; border-radius: 50%; background: rgba(255,255,255,.15); }
+.pad-flipbar .fb-dots i.full { background: var(--c); box-shadow: 0 0 8px var(--c); }
+/* lancio: tutta la barra e' la molla, si riempie mentre carica */
+.pad-flipbar .fb-launch { --c: var(--lc); display: none; position: absolute; inset: 0; flex-direction: column; align-items: center; justify-content: center; gap: 6px; pointer-events: none;
+  border: 2px solid var(--c); border-radius: 16px; color: #fff; box-shadow: 0 0 12px color-mix(in srgb, var(--c) 60%, transparent);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--c) 65%, #000) calc(var(--fill) * 100%), rgba(10,6,24,.96) 0); animation: fb-pulse 1s ease-in-out infinite alternate; }
+.pad-flipbar .fb-launch .fb-label { font-size: .8rem; }
+.pad-flipbar[data-mode="launch"] .fb-launch { display: flex; }
+.pad-flipbar[data-mode="launch"] .fb-zone > * { visibility: hidden; }
+.pad-flipbar[data-mode="launch"] .fb-zone { border-color: transparent; }
+.pad-flipbar.on .fb-launch { border-width: 4px; animation: none; box-shadow: 0 0 20px var(--c); }
+@keyframes fb-pulse { from { box-shadow: 0 0 6px color-mix(in srgb, var(--c) 40%, transparent); } to { box-shadow: 0 0 20px var(--c); } }
+@media (max-width: 380px) { .pad-flipbar { height: 80px; } .pad-flipbar .fb-label { font-size: .52rem; } }
+/* telefono in orizzontale: una paletta per lato dello schermo, lancio e bomba sopra la paletta destra */
+@media (orientation: landscape) and (max-height: 600px) {
+  body.fs .touch-pad.has-flipbar .pad-group, body.fs .pad-flipbar { display: contents; }
+  body.fs .pad-flipbar .fb-zone { align-self: center; height: min(80%, 300px); }
+  body.fs .pad-flipbar .fb-zone.l { grid-area: l; }
+  body.fs .pad-flipbar .fb-zone.r, body.fs .pad-flipbar .fb-zone.c { grid-area: r; }
+  body.fs .pad-flipbar[data-mode="center"] .fb-zone.r { align-self: end; height: 55%; }
+  body.fs .pad-flipbar[data-mode="center"] .fb-zone.c { align-self: start; height: 38%; }
+  body.fs .pad-flipbar .fb-launch { display: none !important; }
+  body.fs .pad-flipbar[data-mode="launch"] .fb-zone { --c: var(--lc); border-color: var(--c); }
+  body.fs .pad-flipbar[data-mode="launch"] .fb-zone > * { visibility: visible; }
+  body.fs .pad-flipbar[data-mode="launch"] .fb-ico { display: none; }
+  body.fs .pad-flipbar[data-mode="launch"] .fb-zone { background: linear-gradient(0deg, color-mix(in srgb, var(--c) 60%, #000) calc(var(--fill) * 100%), color-mix(in srgb, var(--c) 14%, rgba(10,6,20,.9)) 0); }
+}
+
 /* ---------- 404 ---------- */
 .notfound { min-height: 100vh; display: grid; place-content: center; text-align: center; gap: 1.5rem; }
 .notfound h1 { font-size: clamp(3rem, 12vw, 8rem); margin: 0; }
