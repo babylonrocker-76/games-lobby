@@ -3,19 +3,19 @@
 // seconda ondata apre il cantiere e si costruiscono postazioni sulle mura: minigun, shotgun, lanciafiamme,
 // missili, laser ed elettricita'. Ondate infinite e sempre piu' dure, un boss ogni 5 ondate. Si perde se
 // crollano le mura o se cade l'eroe.
-// Pensato prima di tutto per il telefono: tieni il dito sullo schermo e l'eroe lo segue, si spara da soli,
-// il pulsante BOMBARDA (o un secondo dito) chiama l'artiglieria. Tra un'ondata e l'altra c'e' l'ARMERIA.
+// Pensato prima di tutto per il telefono: la barra di controllo sotto lo schermo (o il dito sullo schermo)
+// sposta l'eroe, si spara da soli, il pulsante BOMBARDA (o un secondo dito) chiama l'artiglieria. Tra un'ondata e l'altra c'e' l'ARMERIA.
 import { createLoop, Input, bindPointers, buzz } from './engine.js';
-import * as A from './bastione-art.js?v=2';
+import * as A from './bastione-art.js?v=3';
 import { drawBoss, previewBoss } from './bastione-boss.js?v=1';
 import { createBastioneAudio } from './bastione-audio.js?v=2';
 
 export const SIZE = Object.freeze({ w: 450, h: 800 });
 // pulsantiera touch sotto lo schermo (play.js): ogni tasto simula un tasto della tastiera
+// la barra di controllo: il dito sulla barra dice dove deve stare l'eroe (sinistra/destra), precisa e senza coprire il campo
 export const TOUCH_PAD = Object.freeze([
-  { code: 'ArrowLeft', icon: 'left', color: '#00f0ff' },
-  { code: 'ArrowRight', icon: 'right', color: '#00f0ff' },
-  { code: 'Space', label: 'BOMBARDA', color: '#ff4a1a', wide: true },
+  { slider: true, label: 'TRASCINA PER MUOVERTI', color: '#00f0ff', side: 'l' },
+  { code: 'Space', label: 'BOMBARDA', color: '#ff4a1a', wide: true, side: 'r' },
 ]);
 
 const { W, H, WALL_Y, WALK_Y, SLOT_X, SLOT_Y, GOLD, CYAN, PINK } = A;
@@ -162,7 +162,7 @@ export function drawPreview(ctx, w, h, t) {
 }
 
 export function createGame(canvas, hooks) {
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { alpha: false });
   const input = new Input(canvas);
   const snd = createBastioneAudio();
   const r = Math.random;
@@ -170,9 +170,34 @@ export function createGame(canvas, hooks) {
   // tela delle "macchie" sul terreno (sangue dei mostri, bruciature): si accumula durante la partita
   const decal = document.createElement('canvas'); decal.width = W * 2; decal.height = WALL_Y * 2;
   const dg = decal.getContext('2d'); dg.scale(2, 2);
-  // tela ad alta risoluzione: segue la densita' dello schermo (nitida anche sui telefoni)
-  const DPR = clamp(((canvas.getBoundingClientRect().height || H) / H) * (window.devicePixelRatio || 1), 1, 2.5);
-  canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+  // tela ad alta risoluzione che segue la densita' dello schermo. Sui telefoni si parte piu' bassi (1.5x) e
+  // se il gioco non regge 45 fps la risoluzione e gli effetti scendono da soli (vedi frame()).
+  const MOBILE = Boolean(window.matchMedia?.('(pointer: coarse)').matches);
+  const fitDpr = clamp(((canvas.getBoundingClientRect().height || H) / H) * (window.devicePixelRatio || 1), 1, MOBILE ? 1.5 : 2.5);
+  let DPR = 1;
+  // q 2 = tutto (desktop), 1 = telefono (niente scanline e bagliori sulle scritte), 0 = telefono lento (meno luci)
+  let q = MOBILE ? 1 : 2;
+  // terreno precomposto: sfondo + circuiti + macchie in un'unica immagine (una sola copia a schermo intero per frame)
+  const groundCv = document.createElement('canvas'); const gg = groundCv.getContext('2d', { alpha: false });
+  function rebuildGround() {
+    gg.setTransform(DPR, 0, 0, DPR, 0, 0);
+    gg.globalCompositeOperation = 'source-over'; gg.globalAlpha = 1;
+    gg.drawImage(A.background().c, 0, 0, W, H);
+    gg.globalCompositeOperation = 'lighter'; gg.globalAlpha = q >= 2 ? 0.2 : 0.5;
+    gg.drawImage(A.circuits().c, 0, 0, W, WALL_Y);
+    gg.globalCompositeOperation = 'source-over'; gg.globalAlpha = 1;
+    gg.drawImage(decal, 0, 0, W, WALL_Y);
+    if (q < 2) gg.drawImage(A.overlay().c, 0, 0, W, H);
+  }
+  function setQuality(dpr, quality) {
+    DPR = dpr; q = quality; A.Q.glow = q >= 2;
+    canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+    groundCv.width = canvas.width; groundCv.height = canvas.height;
+    rebuildGround();
+  }
+  // le macchie vanno sia sulla tela di riserva (per ricostruire il terreno) sia sul terreno a schermo
+  function stain(fn) { fn(dg); gg.save(); gg.setTransform(DPR, 0, 0, DPR, 0, 0); fn(gg); gg.restore(); }
+  setQuality(fitDpr, q);
 
   const s = {
     phase: 'intro', phaseT: 0, t: 0, wave: 0, score: 0, gold: 60, lives: 3, over: false, overWhy: '',
@@ -215,7 +240,7 @@ export function createGame(canvas, hooks) {
       s.fx.push({ k: 'spark', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.25 + r() * 0.45, color: r() < 0.4 ? '#ffffff' : r() < 0.5 ? color : '#ffd23a' });
     }
     for (let i = 0; i < 1 + size; i++) s.fx.push({ k: 'smoke', x: x + (r() - 0.5) * 10, y: y + (r() - 0.5) * 10, r: 6 + size * 4, life: 0.8 + r() * 0.5, vx: (r() - 0.5) * 20, vy: -14 });
-    if (y < WALL_Y) A.scorch(dg, x, y, 12 + size * 14);
+    if (y < WALL_Y) stain((g) => A.scorch(g, x, y, 12 + size * 14));
     s.shake = Math.max(s.shake, Math.min(0.4, 0.04 * size));
     if (sound) snd.boom(x, size);
     trimFx();
@@ -228,7 +253,7 @@ export function createGame(canvas, hooks) {
       s.fx.push({ k: 'drop', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, life: 0.3 + r() * 0.4, color, sz: 1.5 + r() * 2 });
     }
     for (let i = 0; i < 2 + size; i++) { const a = r() * TAU; const v = 60 + r() * 120; s.fx.push({ k: 'shard', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, life: 0.5 + r() * 0.3, rot: r() * 6, sz: 2 + r() * 2.5 }); }
-    if (y < WALL_Y - 4) A.splat(dg, x, y, color, 3 + size * 3, r);
+    if (y < WALL_Y - 4) { const seed = r(); stain((g) => { let k = seed; A.splat(g, x, y, color, 3 + size * 3, () => { k = (k * 9301 + 49297) % 233280 / 233280 || 0.5; return k; }); }); }
     trimFx();
   }
   function trimFx() { if (s.fx.length > 700) s.fx.splice(0, s.fx.length - 700); }
@@ -535,6 +560,23 @@ export function createGame(canvas, hooks) {
     s.hero.tx = clamp(((e.clientX - rc.left) / rc.width) * W, 18, W - 18); s.hero.mouse = true;
   };
   canvas.addEventListener('pointermove', onMouse);
+  // barra di controllo sotto lo schermo (touch-pad.js): posizione assoluta 0..1 -> posizione dell'eroe
+  const SLIDE_MIN = 18; const SLIDE_MAX = W - 18;
+  let sliding = false; let slideSent = -1;
+  const onSlider = (e) => {
+    const d = e.detail || {}; sliding = Boolean(d.active);
+    if (!sliding || s.phase === 'over' || !Number.isFinite(d.value)) return;
+    snd.unlock();
+    s.hero.tx = SLIDE_MIN + clamp(d.value, 0, 1) * (SLIDE_MAX - SLIDE_MIN); s.hero.mouse = true; s.touchT = 0.6;
+  };
+  window.addEventListener('pad-slider', onSlider);
+  // il cursore della barra segue l'eroe quando si muove in altri modi (frecce, dito sullo schermo)
+  function syncSlider() {
+    if (sliding) return;
+    const v = clamp((s.hero.x - SLIDE_MIN) / (SLIDE_MAX - SLIDE_MIN), 0, 1);
+    if (Math.abs(v - slideSent) < 0.004) return;
+    slideSent = v; window.dispatchEvent(new CustomEvent('pad-slider-set', { detail: { value: v } }));
+  }
 
   // ------------------------------ aggiornamento ----------------------------------
   function update(dt) {
@@ -587,6 +629,7 @@ export function createGame(canvas, hooks) {
     if (Math.abs(mv) > 0.5) h.frameT += dt * 8;
     h.inv = Math.max(0, h.inv - dt);
     if (input.wasPressed('Space', 'KeyX', 'Enter')) useSpecial();
+    if (MOBILE) syncSlider();
     // fuoco automatico
     if (s.phase !== 'wave') return;
     h.fire -= dt;
@@ -678,11 +721,11 @@ export function createGame(canvas, hooks) {
       f.x = clamp(f.x, f.r, W - f.r);
     }
     // separazione: i mostri a terra non si sovrappongono troppo
-    const ground = s.foes.filter((f) => !f.flyer && !f.isBoss);
-    for (let i = 0; i < ground.length; i++) {
-      const a = ground[i];
-      for (let j = i + 1; j < ground.length; j++) {
-        const b = ground[j];
+    const walkers = s.foes.filter((f) => !f.flyer && !f.isBoss);
+    for (let i = 0; i < walkers.length; i++) {
+      const a = walkers[i];
+      for (let j = i + 1; j < walkers.length; j++) {
+        const b = walkers[j];
         const dx = b.x - a.x; const dy = b.y - a.y; const min = (a.r + b.r) * 0.8;
         if (Math.abs(dx) > min || Math.abs(dy) > min) continue;
         const d = Math.hypot(dx, dy) || 0.01;
@@ -999,19 +1042,20 @@ export function createGame(canvas, hooks) {
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     ctx.save();
     if (s.shake > 0) ctx.translate((r() - 0.5) * s.shake * 22, (r() - 0.5) * s.shake * 22);
-    ctx.drawImage(A.background().c, 0, 0, W, H);
-    // circuiti nel terreno che pulsano
-    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.5 + Math.sin(s.t * 2.2) * 0.3;
-    ctx.drawImage(A.circuits().c, 0, 0, W, WALL_Y); ctx.restore();
-    ctx.drawImage(decal, 0, 0, W, WALL_Y);
+    ctx.drawImage(groundCv, 0, 0, W, H);
+    // circuiti nel terreno che pulsano (solo a qualita' piena: sul telefono restano accesi fissi)
+    if (q >= 2) {
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.3 + Math.sin(s.t * 2.2) * 0.3;
+      ctx.drawImage(A.circuits().c, 0, 0, W, WALL_Y); ctx.restore();
+    }
     searchlights(ctx, s.t);
     // pulviscolo
     ctx.fillStyle = '#bfe8ff';
-    for (const d of s.dust) { ctx.globalAlpha = d.a * (0.5 + Math.sin(s.t * 2 + d.ph) * 0.5); ctx.fillRect(d.x, d.y, 1.3, 1.3); }
+    if (q > 0) for (const d of s.dust) { ctx.globalAlpha = d.a * (0.5 + Math.sin(s.t * 2 + d.ph) * 0.5); ctx.fillRect(d.x, d.y, 1.3, 1.3); }
     ctx.globalAlpha = 1;
     // alieni a terra (dal piu' lontano al piu' vicino) e boss che camminano
-    const ground = s.foes.filter((f) => !f.flyer || f.isBoss).sort((a, b) => a.y - b.y);
-    for (const f of ground) drawFoe(f);
+    const walkers = s.foes.filter((f) => !f.flyer || f.isBoss).sort((a, b) => a.y - b.y);
+    for (const f of walkers) drawFoe(f);
     for (const e of s.eshots) if (e.k === 'rock') { ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(e.x + 8, e.y + 14, 9, 4, 0, 0, TAU); ctx.fill(); }
     drawShield();
     // mura
@@ -1072,13 +1116,13 @@ export function createGame(canvas, hooks) {
     // bombarda: mirini olografici prima dei colpi
     if (s.bombard) for (const hp of s.bombard.hits) if (!hp.done) {
       const k = clamp(1 - (hp.t - s.bombard.t) / 0.6, 0, 1);
-      ctx.save(); ctx.strokeStyle = `rgba(255,90,30,${0.3 + k * 0.7})`; ctx.shadowColor = '#ff5a1a'; ctx.shadowBlur = 8; ctx.lineWidth = 1.6;
+      ctx.save(); ctx.strokeStyle = `rgba(255,90,30,${0.3 + k * 0.7})`; ctx.shadowColor = '#ff5a1a'; ctx.shadowBlur = q > 1 ? 8 : 0; ctx.lineWidth = 1.6;
       const rr = 22 - k * 12; ctx.beginPath(); ctx.arc(hp.x, hp.y, rr, 0, TAU); ctx.moveTo(hp.x - rr - 6, hp.y); ctx.lineTo(hp.x - rr + 4, hp.y); ctx.moveTo(hp.x + rr - 4, hp.y); ctx.lineTo(hp.x + rr + 6, hp.y); ctx.stroke(); ctx.restore();
     }
     for (const c of s.coins) if (c.t >= 0) A.blit(ctx, A.coinSprite(), c.x, c.y);
     // luci sul mondo
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    for (const [x, y, rad, col, a] of s.lights) { ctx.globalAlpha = Math.min(1, a); ctx.drawImage(A.light(col).c, x - rad, y - rad, rad * 2, rad * 2); }
+    for (const [x, y, rad, col, a] of s.lights) { if (q === 0 && a < 0.5) continue; ctx.globalAlpha = Math.min(1, a); ctx.drawImage(A.light(col).c, x - rad, y - rad, rad * 2, rad * 2); }
     ctx.restore();
     for (const t of s.texts) {
       ctx.globalAlpha = Math.min(1, t.life * 2);
@@ -1086,7 +1130,7 @@ export function createGame(canvas, hooks) {
       ctx.globalAlpha = 1;
     }
     ctx.restore();
-    ctx.drawImage(A.overlay().c, 0, 0, W, H);
+    if (q >= 2) ctx.drawImage(A.overlay().c, 0, 0, W, H);
     if (s.flash > 0) { ctx.globalAlpha = Math.min(0.55, s.flash * 2); ctx.fillStyle = s.flashColor; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
     drawHud();
     if (s.phase === 'shop') drawShop();
@@ -1166,7 +1210,7 @@ export function createGame(canvas, hooks) {
       ctx.save(); ctx.globalAlpha = 0.6 + Math.sin(s.t * 5 + i) * 0.4; A.text(ctx, 'COSTRUISCI', x, y - 42, GOLD, 7, 'center'); ctx.restore();
     }
     if (s.phase === 'shop' && s.shop.slot === i) {
-      ctx.save(); ctx.strokeStyle = GOLD; ctx.lineWidth = 3; ctx.shadowColor = GOLD; ctx.shadowBlur = 14;
+      ctx.save(); ctx.strokeStyle = GOLD; ctx.lineWidth = 3; ctx.shadowColor = GOLD; ctx.shadowBlur = q > 1 ? 14 : 0;
       ctx.beginPath(); ctx.ellipse(x, y + 3, 35, 28, 0, 0, TAU); ctx.stroke(); ctx.restore();
     }
   }
@@ -1195,12 +1239,12 @@ export function createGame(canvas, hooks) {
   // ------------------------------ interfaccia ---------------------------------------
   const RED = '#ff3048';
   function heart(x, y, sz, col) {
-    ctx.save(); ctx.translate(x, y); ctx.scale(sz / 10, sz / 10); ctx.fillStyle = col; ctx.shadowColor = col; ctx.shadowBlur = 8;
+    ctx.save(); ctx.translate(x, y); ctx.scale(sz / 10, sz / 10); ctx.fillStyle = col; ctx.shadowColor = col; ctx.shadowBlur = q > 1 ? 8 : 0;
     ctx.beginPath(); ctx.moveTo(0, 6); ctx.bezierCurveTo(-10, -2, -6, -10, 0, -4); ctx.bezierCurveTo(6, -10, 10, -2, 0, 6); ctx.fill(); ctx.restore();
   }
   function bar(x, y, w, h, p, col) {
     ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(x, y, w, h);
-    ctx.save(); ctx.shadowColor = col; ctx.shadowBlur = 8; ctx.fillStyle = col; ctx.fillRect(x + 1, y + 1, (w - 2) * clamp(p, 0, 1), h - 2); ctx.restore();
+    ctx.save(); ctx.shadowColor = col; ctx.shadowBlur = q > 1 ? 8 : 0; ctx.fillStyle = col; ctx.fillRect(x + 1, y + 1, (w - 2) * clamp(p, 0, 1), h - 2); ctx.restore();
     ctx.fillStyle = 'rgba(0,0,0,0.35)'; for (let k = x + 8; k < x + w; k += 8) ctx.fillRect(k, y + 1, 1, h - 2);
   }
   function drawHud() {
@@ -1242,10 +1286,10 @@ export function createGame(canvas, hooks) {
     A.text(ctx, 'BOMBARDA', sb.x + sb.w / 2, sb.y - 14, on ? '#ffb080' : '#777', 9, 'center');
     for (let i = 0; i < 3; i++) {
       ctx.save(); const cx = sb.x + sb.w / 2 + (i - 1) * 26; const cy = sb.y + 22;
-      if (i < s.specials) { ctx.shadowColor = '#ff6a1f'; ctx.shadowBlur = 10; ctx.fillStyle = '#ff6a1f'; } else ctx.fillStyle = 'rgba(255,255,255,0.12)';
+      if (i < s.specials) { ctx.shadowColor = '#ff6a1f'; ctx.shadowBlur = q > 1 ? 10 : 0; ctx.fillStyle = '#ff6a1f'; } else ctx.fillStyle = 'rgba(255,255,255,0.12)';
       ctx.beginPath(); ctx.arc(cx, cy, 8, 0, TAU); ctx.fill(); ctx.restore();
     }
-    A.text(ctx, s.phase === 'wave' ? 'TOCCA' : '', sb.x + sb.w / 2, sb.y + 36, on ? '#ffd0b0' : '#555', 6, 'center', false);
+    A.text(ctx, s.phase === 'wave' && !MOBILE ? 'TOCCA' : '', sb.x + sb.w / 2, sb.y + 36, on ? '#ffd0b0' : '#555', 6, 'center', false);
   }
   function drawBanner() {
     const b = s.banner;
@@ -1262,14 +1306,23 @@ export function createGame(canvas, hooks) {
     ctx.globalAlpha = a;
     A.holoPanel(ctx, 30, 410, W - 60, 128, CYAN, 'rgba(2,8,20,0.85)', 10);
     A.text(ctx, 'COME SI GIOCA', W / 2, 422, CYAN, 11, 'center');
-    A.text(ctx, 'TIENI IL DITO SULLO SCHERMO:', W / 2, 446, '#fff', 8, 'center', false);
-    A.text(ctx, "L'EROE CORRE SOTTO IL DITO", W / 2, 460, '#fff', 8, 'center', false);
+    if (MOBILE) {
+      A.text(ctx, 'TRASCINA IL DITO SULLA BARRA', W / 2, 446, '#fff', 8, 'center', false);
+      A.text(ctx, "SOTTO LO SCHERMO PER MUOVERE L'EROE", W / 2, 460, '#fff', 8, 'center', false);
+    } else {
+      A.text(ctx, 'MOUSE, FRECCE O A-D', W / 2, 446, '#fff', 8, 'center', false);
+      A.text(ctx, "PER MUOVERE L'EROE", W / 2, 460, '#fff', 8, 'center', false);
+    }
     A.text(ctx, 'SPARA DA SOLO', W / 2, 478, '#7dff3a', 8, 'center', false);
-    A.text(ctx, 'BOMBARDA (IN BASSO A DESTRA) = ARTIGLIERIA', W / 2, 496, '#ffb080', 7, 'center', false);
+    A.text(ctx, MOBILE ? 'PULSANTE BOMBARDA = ARTIGLIERIA' : 'SPAZIO O BOMBARDA = ARTIGLIERIA', W / 2, 496, '#ffb080', 7, 'center', false);
     A.text(ctx, 'NON FAR CADERE LO SCUDO DELLE MURA', W / 2, 514, RED, 8, 'center', false);
     // mano che indica di trascinare
     const hx = W / 2 + Math.sin(s.t * 2.5) * 60;
-    ctx.save(); ctx.globalAlpha = a * 0.8; ctx.strokeStyle = CYAN; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(hx, 568, 12, 0, TAU); ctx.stroke(); ctx.beginPath(); ctx.arc(hx, 568, 4, 0, TAU); ctx.fillStyle = CYAN; ctx.fill(); ctx.restore();
+    ctx.save(); ctx.globalAlpha = a * 0.8; ctx.strokeStyle = CYAN; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(hx, 568, 12, 0, TAU); ctx.stroke(); ctx.beginPath(); ctx.arc(hx, 568, 4, 0, TAU); ctx.fillStyle = CYAN; ctx.fill();
+    if (MOBILE) { // freccia verso la barra sotto lo schermo
+      const by = 772 + Math.sin(s.t * 6) * 4; ctx.fillStyle = CYAN; ctx.beginPath(); ctx.moveTo(W / 2 - 14, by - 12); ctx.lineTo(W / 2 + 14, by - 12); ctx.lineTo(W / 2, by + 4); ctx.fill();
+    }
+    ctx.restore();
     ctx.globalAlpha = 1;
   }
   // pulsante olografico: piu' acceso se si puo' comprare, rosso il prezzo se mancano i crediti
@@ -1294,7 +1347,7 @@ export function createGame(canvas, hooks) {
   }
   function pointer(x, y, label) {
     const b = Math.sin(s.t * 6) * 5;
-    ctx.save(); ctx.fillStyle = GOLD; ctx.shadowColor = GOLD; ctx.shadowBlur = 10;
+    ctx.save(); ctx.fillStyle = GOLD; ctx.shadowColor = GOLD; ctx.shadowBlur = q > 1 ? 10 : 0;
     ctx.beginPath(); ctx.moveTo(x, y + b); ctx.lineTo(x - 9, y - 14 + b); ctx.lineTo(x + 9, y - 14 + b); ctx.fill(); ctx.restore();
     if (label) A.text(ctx, label, clamp(x, 100, W - 100), y - 30 + b, GOLD, 8, 'center');
   }
@@ -1331,8 +1384,8 @@ export function createGame(canvas, hooks) {
         drawBtn(b, f, col, { dis: b.dis, cost: b.cost });
         const ix = b.x + b.w / 2; const iy = b.y + 22;
         if (b.id === 'life') heart(ix, iy, 13, b.dis ? '#555' : '#ff2b6a');
-        else if (b.id === 'special') { ctx.save(); ctx.fillStyle = b.dis ? '#555' : '#ff6a1f'; ctx.shadowColor = '#ff6a1f'; ctx.shadowBlur = 10; ctx.beginPath(); ctx.arc(ix, iy, 8, 0, TAU); ctx.fill(); ctx.restore(); }
-        else { ctx.save(); ctx.strokeStyle = b.dis ? '#555' : CYAN; ctx.shadowColor = CYAN; ctx.shadowBlur = 8; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(ix - 10, iy + 6); ctx.lineTo(ix - 10, iy - 4); ctx.quadraticCurveTo(ix, iy - 12, ix + 10, iy - 4); ctx.lineTo(ix + 10, iy + 6); ctx.stroke(); if (b.id === 'reinforce') { ctx.beginPath(); ctx.moveTo(ix - 4, iy); ctx.lineTo(ix + 4, iy); ctx.moveTo(ix, iy - 4); ctx.lineTo(ix, iy + 4); ctx.stroke(); } ctx.restore(); }
+        else if (b.id === 'special') { ctx.save(); ctx.fillStyle = b.dis ? '#555' : '#ff6a1f'; ctx.shadowColor = '#ff6a1f'; ctx.shadowBlur = q > 1 ? 10 : 0; ctx.beginPath(); ctx.arc(ix, iy, 8, 0, TAU); ctx.fill(); ctx.restore(); }
+        else { ctx.save(); ctx.strokeStyle = b.dis ? '#555' : CYAN; ctx.shadowColor = CYAN; ctx.shadowBlur = q > 1 ? 8 : 0; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(ix - 10, iy + 6); ctx.lineTo(ix - 10, iy - 4); ctx.quadraticCurveTo(ix, iy - 12, ix + 10, iy - 4); ctx.lineTo(ix + 10, iy + 6); ctx.stroke(); if (b.id === 'reinforce') { ctx.beginPath(); ctx.moveTo(ix - 4, iy); ctx.lineTo(ix + 4, iy); ctx.moveTo(ix, iy - 4); ctx.lineTo(ix, iy + 4); ctx.stroke(); } ctx.restore(); }
         A.fitText(ctx, b.label, ix, b.y + 38, b.dis ? '#777' : '#ffffff', 8, b.w - 8, 'center');
         A.fitText(ctx, b.sub, ix, b.y + 50, '#9ab8d8', 6, b.w - 8, 'center');
       } else if (b.slot !== undefined) {
@@ -1423,14 +1476,32 @@ export function createGame(canvas, hooks) {
     return `${T.chains[L]} BERSAGLI DA ${T.dmg[L]}`;
   }
 
-  const loop = createLoop(update, render);
+  // controllo della fluidita': se durante l'ondata la media scende sotto ~45 fps si abbassa la risoluzione
+  // (fino a 1x) e poi gli effetti; misura solo i frame veri (niente pause o schede in background)
+  const perf = { last: 0, sum: 0, n: 0 };
+  function frame() {
+    const now = performance.now(); const gap = now - perf.last; perf.last = now;
+    if (s.phase === 'wave' && gap > 0 && gap < 250) {
+      perf.sum += gap; perf.n++;
+      if (perf.n >= 90) {
+        const avg = perf.sum / perf.n; perf.sum = 0; perf.n = 0;
+        if (avg > 22) {
+          if (DPR > 1.01) setQuality(Math.max(1, DPR * 0.8), q);
+          else if (q > 0) setQuality(1, q - 1);
+        }
+      }
+    }
+    render();
+  }
+  const loop = createLoop(update, frame);
   hooks.onLives?.(s.lives);
   hooks.onScore?.(0);
   render();
   return {
     start() { loop.start(); },
     stop() { loop.stop(); },
-    destroy() { loop.stop(); input.destroy(); pointers.destroy(); canvas.removeEventListener('pointermove', onMouse); snd.stopAll(); },
+    quality: () => ({ dpr: DPR, q }),
+    destroy() { window.removeEventListener('pad-slider', onSlider); loop.stop(); input.destroy(); pointers.destroy(); canvas.removeEventListener('pointermove', onMouse); snd.stopAll(); },
     // solo per le prove automatiche (screenshot e simulazioni): non cambia nulla nel gioco
     _test: { s, draw: () => render(), step(dt) { update(dt); }, shop: shopActions, special: useSpecial, startWave, openShop, tap: tapShop, TURRETS, WEAPONS },
   };

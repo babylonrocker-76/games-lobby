@@ -728,10 +728,12 @@ export function overlay() {
 }
 
 // ------------------------------ testo e interfaccia -----------------------------
+// qualita' grafica: sui telefoni lenti si spengono i bagliori (shadowBlur) delle scritte
+export const Q = { glow: true };
 export function text(ctx, str, x, y, color, size = 12, align = 'left', shadow = true, font = FONT, weight = 700) {
   ctx.font = `${weight} ${size}px ${font}`;
   ctx.textAlign = align; ctx.textBaseline = 'top';
-  if (shadow) { ctx.save(); ctx.shadowColor = color; ctx.shadowBlur = 8; ctx.fillStyle = color; ctx.fillText(str, x, y); ctx.restore(); }
+  if (shadow && Q.glow) { ctx.save(); ctx.shadowColor = color; ctx.shadowBlur = 8; ctx.fillStyle = color; ctx.fillText(str, x, y); ctx.restore(); }
   ctx.fillStyle = color; ctx.fillText(str, x, y);
 }
 export function fitText(ctx, str, x, y, color, size, maxW, align = 'left', font = FONT) {

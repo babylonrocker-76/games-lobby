@@ -1,6 +1,9 @@
 // Pulsantiera touch sotto lo schermo di gioco, uguale per tutti i giochi della lobby.
 // Ogni gioco dichiara TOUCH_PAD: [{ code, icon | label, color, wide, side: 'l' | 'r' }]; ogni pulsante simula
 // il tasto `code` (keydown finche' resta premuto, poi keyup), quindi i giochi non cambiano logica.
+// Un elemento { slider: true, label, color } e' invece una barra orizzontale: il dito sulla barra indica la
+// posizione (0..1) e la barra la manda al gioco con l'evento window 'pad-slider' ({ value, active }); il gioco
+// puo' rimettere a posto il cursore con l'evento 'pad-slider-set' ({ value }).
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const ICONS = {
   left: 'M6 12 L18 3 L18 21 Z',
@@ -39,6 +42,7 @@ export function mountTouchPad(container, buttons) {
   container.append(groups.l, groups.r);
   const send = (type, code) => window.dispatchEvent(new KeyboardEvent(type, { code, key: KEY_NAMES[code] || code, bubbles: true }));
   buttons.forEach((b, i) => {
+    if (b.slider) { (b.side === 'r' ? groups.r : groups.l).append(slider(b)); return; }
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = b.wide ? 'pad-btn wide' : 'pad-btn';
@@ -65,4 +69,41 @@ export function mountTouchPad(container, buttons) {
     (left ? groups.l : groups.r).append(btn);
   });
   return true;
+}
+
+// barra di controllo orizzontale: posizione assoluta del dito sulla barra, con cursore luminoso
+function slider(b) {
+  const el = document.createElement('div');
+  el.className = 'pad-slider';
+  el.style.setProperty('--c', b.color || '#00f0ff');
+  el.style.setProperty('--x', '0.5');
+  el.setAttribute('role', 'slider');
+  el.setAttribute('aria-label', b.label || 'posizione');
+  el.innerHTML = '<span class="ps-arrow l"></span><span class="ps-track"></span><span class="ps-label"></span><span class="ps-thumb"></span><span class="ps-arrow r"></span>';
+  el.querySelector('.ps-label').textContent = b.label || '';
+  const PAD = 26; // margine interno: i bordi della barra corrispondono ai bordi del campo
+  const fingers = new Map();
+  let value = 0.5;
+  const set = (v) => { value = Math.max(0, Math.min(1, v)); el.style.setProperty('--x', value.toFixed(4)); };
+  const send = (active) => window.dispatchEvent(new CustomEvent('pad-slider', { detail: { value, active } }));
+  const at = (e) => { const rc = el.getBoundingClientRect(); return (e.clientX - rc.left - PAD) / Math.max(1, rc.width - PAD * 2); };
+  el.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    try { el.setPointerCapture(e.pointerId); } catch { /* ignorato */ }
+    if (!fingers.size) navigator.vibrate?.(8);
+    fingers.set(e.pointerId, true); el.classList.add('on');
+    set(at(e)); send(true);
+  });
+  el.addEventListener('pointermove', (e) => { if (!fingers.has(e.pointerId)) return; e.preventDefault(); set(at(e)); send(true); });
+  const release = (e) => {
+    if (!fingers.delete(e.pointerId) || fingers.size) return;
+    el.classList.remove('on'); send(false);
+  };
+  el.addEventListener('pointerup', release);
+  el.addEventListener('pointercancel', release);
+  el.addEventListener('lostpointercapture', release);
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
+  // il gioco riallinea il cursore (per esempio quando l'eroe si muove con le frecce o toccando lo schermo)
+  window.addEventListener('pad-slider-set', (e) => { if (!fingers.size && Number.isFinite(e.detail?.value)) set(e.detail.value); });
+  return el;
 }
