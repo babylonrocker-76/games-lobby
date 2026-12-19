@@ -6,7 +6,7 @@ import * as neonStack from './neon-stack.js';
 import * as voidSiege from './void-siege.js';
 import * as fronteDiFuoco from './fronte-di-fuoco.js?v=5';
 import * as cieliDiFuoco from './cieli-di-fuoco.js?v=3';
-import * as ultimoBastione from './ultimo-bastione.js?v=5';
+import * as ultimoBastione from './ultimo-bastione.js?v=6';
 
 export const GAME_MODULES = Object.freeze({
   'star-catcher': starCatcher,

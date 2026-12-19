@@ -358,7 +358,7 @@ export function bossSprite(kind, frame) {
 
 // ------------------------------ eroe in esoarmatura ----------------------------
 // visto da dietro: guarda verso il campo (in alto). Cannoni e luci cambiano col livello.
-export const GUN_COLORS = ['#3af0ff', '#3af0ff', '#7dff3a', '#ffb020', '#c45dff', '#ff2b6a'];
+export const GUN_COLORS = ['#3af0ff', '#3af0ff', '#7dff3a', '#ffb020', '#c45dff', '#ff2b6a', '#a8c8ff', '#2bffb0', '#ffd23a', '#ff6ad8'];
 export function heroSprite(level, frame) {
   return sprite(`hero:${level}:${frame}`, 64, 72, (g) => {
     const s = frame ? 1 : -1;
@@ -379,7 +379,23 @@ export function heroSprite(level, frame) {
     }
     // cannoni sulle braccia (verso l'alto)
     const n = level >= 6 ? 3 : level >= 2 ? 2 : 1;
-    const len = 16 + level * 2.5;
+    const len = 16 + Math.min(level, 6) * 2.5;
+    // armi pesanti (dal livello 7): aura dietro l'eroe e cannoni sulle spalle
+    if (level >= 9) {
+      g.save(); g.globalAlpha = level >= 10 ? 0.55 : 0.35; g.shadowColor = col; g.shadowBlur = 16; g.strokeStyle = col; g.lineWidth = 1.6;
+      g.beginPath(); g.arc(0, 2, 26, Math.PI * 0.85, Math.PI * 2.15); g.stroke();
+      if (level >= 10) { g.beginPath(); g.arc(0, 2, 30, Math.PI * 1.05, Math.PI * 1.95); g.stroke(); }
+      g.restore();
+    }
+    if (level >= 7) {
+      for (const sx of [-1, 1]) {
+        const x = sx * 17; const l2 = 12 + (level - 7) * 3;
+        poly(g, [[x - 4, -4], [x + 4, -4], [x + 3.2, -6 - l2], [x - 3.2, -6 - l2]], lin(g, x - 4, 0, x + 4, 0, [[0, '#2a3248'], [0.5, '#8a9aba'], [1, '#1a2030']]), '#a0b0d0', 0.6);
+        g.save(); g.shadowColor = col; g.shadowBlur = 10; g.fillStyle = col; g.fillRect(x - 3, -8 - l2, 6, 3);
+        if (level >= 8) { g.beginPath(); g.arc(x, -2, 2.6, 0, TAU); g.fill(); }
+        g.restore();
+      }
+    }
     const xs = n === 1 ? [0] : n === 2 ? [-4, 4] : [-7, 0, 7];
     for (const x of xs) {
       poly(g, [[x - 3.5, -6], [x + 3.5, -6], [x + 3, -6 - len], [x - 3, -6 - len]], lin(g, x - 3, 0, x + 3, 0, [[0, '#2a3248'], [0.5, '#6a7a9a'], [1, '#1a2030']]), '#8a9aba', 0.6);
@@ -403,6 +419,9 @@ export const TURRET_INFO = Object.freeze({
   missili: { name: 'MISSILI', color: '#ff2b6a' },
   laser: { name: 'LASER', color: '#ff2bd6' },
   tesla: { name: 'ELETTRICITA\'', color: '#5ad8ff' },
+  criogeno: { name: 'CRIOGENO', color: '#c8f8ff' },
+  rotaia: { name: 'CANNONE A ROTAIA', color: '#b6ff3a' },
+  orbitale: { name: 'RAGGIO ORBITALE', color: '#b48cff' },
 });
 export function towerBase(built) {
   return sprite(`tower:${built ? 1 : 0}`, 74, 66, (g) => {
@@ -463,6 +482,28 @@ export function turretHead(kind, level) {
       for (let i = 0; i < 3 + lv; i++) ell(g, 0, -6 - i * 5, 7 - i * 0.6, 2.2, i % 2 ? '#c8a050' : '#8a6a30');
       g.save(); g.shadowColor = col; g.shadowBlur = 18; circ(g, 0, -30, 5 + lv, '#bff0ff'); g.restore();
       circ(g, 0, -30, 2.5 + lv * 0.5, '#fff');
+      // bobine laterali che scaricano archi
+      for (const sx of [-1, 1]) { metal(sx * 9 - 1.5, -16, 3, 14, '#8a6a30'); g.save(); g.shadowColor = col; g.shadowBlur = 10; circ(g, sx * 9, -18, 2.5 + lv * 0.4, '#bff0ff'); g.restore(); }
+    } else if (kind === 'criogeno') {
+      // serbatoi di gas freddo e ugello a corolla
+      for (const sx of [-1, 1]) { ell(g, sx * 9, 2, 5, 10, lin(g, sx * 9 - 5, 0, sx * 9 + 5, 0, [[0, '#4a6a88'], [0.5, '#d8f4ff'], [1, '#3a5068']])); g.save(); g.shadowColor = col; g.shadowBlur = 8; metal(sx * 9 - 3, -2, 6, 2, col); g.restore(); }
+      metal(-3.5, -26 - lv * 2, 7, 24 + lv * 2, plate);
+      poly(g, [[-8, -26 - lv * 2], [8, -26 - lv * 2], [5, -32 - lv * 2], [-5, -32 - lv * 2]], '#6a8aa8', '#c8f8ff', 0.8);
+      g.save(); g.shadowColor = col; g.shadowBlur = 14; circ(g, 0, -31 - lv * 2, 3 + lv * 0.5, '#e8fcff'); g.restore();
+    } else if (kind === 'rotaia') {
+      // due rotaie parallele lunghe con bobine luminose
+      const L2 = 30 + lv * 3;
+      for (const sx of [-1, 1]) metal(sx * 4 - 1.5, -L2, 3, L2 - 4, '#a8b8d0');
+      for (let i = 0; i < 4 + lv; i++) { g.save(); g.shadowColor = col; g.shadowBlur = 6; metal(-6, -10 - i * ((L2 - 14) / (4 + lv)), 12, 1.8, col); g.restore(); }
+      metal(-8, -10, 16, 8, '#161c2c');
+      g.save(); g.shadowColor = col; g.shadowBlur = 12; circ(g, 0, -L2 + 2, 2.4, '#f0ffd0'); g.restore();
+    } else if (kind === 'orbitale') {
+      // antenna parabolica che guida il raggio dal satellite
+      ell(g, 0, -8, 13 + lv, 9 + lv * 0.6, lin(g, -14, 0, 14, 0, [[0, '#3a4660'], [0.5, '#c0cce0'], [1, '#3a4660']]));
+      ell(g, 0, -8, 9 + lv, 6 + lv * 0.4, '#1c2232');
+      metal(-1, -26 - lv * 2, 2, 18 + lv * 2, '#a0b0d0');
+      g.save(); g.shadowColor = col; g.shadowBlur = 16; circ(g, 0, -28 - lv * 2, 3.5 + lv * 0.6, col); g.restore();
+      circ(g, 0, -28 - lv * 2, 1.6, '#fff');
     }
     // spie di livello
     for (let i = 0; i < level; i++) { g.save(); g.shadowColor = col; g.shadowBlur = 6; circ(g, -6 + i * 6, 11, 1.8, col); g.restore(); }
