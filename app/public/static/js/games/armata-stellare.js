@@ -12,11 +12,13 @@ import { createPinballAudio } from './pinball-audio.js?v=1';
 import { POSTER_H, seeded, cachedLayer, fitFont, drawLogo, drawPlate, drawCabinet, cabinetLayout, scanlines, vignette, throttled } from './pinball-poster.js?v=1';
 
 export const SIZE = Object.freeze({ w: 450, h: 800 });
-// pulsantiera touch sotto lo schermo (play.js): ogni tasto simula un tasto della tastiera
+// pulsantiera touch sotto lo schermo (play.js): una barra a tutta larghezza, meta' sinistra = paletta sinistra,
+// meta' destra = paletta destra (un pollice per parte); quando la pallina aspetta, la barra diventa il LANCIO
 export const TOUCH_PAD = Object.freeze([
-  { code: 'ArrowLeft', icon: 'left', color: '#ff8a00', wide: true, side: 'l' },
-  { code: 'Space', label: 'LANCIO', color: '#3db8ff', wide: true, side: 'r' },
-  { code: 'ArrowRight', icon: 'right', color: '#ff8a00', wide: true, side: 'r' },
+  { flipbar: true,
+    l: { code: 'ArrowLeft', label: 'SINISTRA', color: '#ff8a00' },
+    r: { code: 'ArrowRight', label: 'DESTRA', color: '#ff8a00' },
+    c: { code: 'Space', label: 'LANCIO', color: '#3db8ff' } },
 ]);
 
 const SW = SIZE.w;
@@ -694,6 +696,22 @@ export function createGame(canvas, hooks) {
   const touchFlip = [new Set(), new Set()];
   let touchLaunch = new Set();
 
+  // barra touch dei flipper (touch-pad.js): le dice cosa fare (palette, lancio, bomba); la manda solo se cambia
+  let padKey = '';
+  function padState(d) {
+    const k = JSON.stringify(d);
+    if (k === padKey) return;
+    padKey = k;
+    window.dispatchEvent(new CustomEvent('pad-flipbar', { detail: d }));
+  }
+  function padLaunch(laneB) {
+    if (!laneB) { padState({ mode: 'flip' }); return; }
+    const fill = Math.round(s.charge * 20) / 20;
+    // pallina pronta e nessun'altra sul tavolo: tutta la barra e' la molla; durante il multiball resta al centro
+    if (s.balls.some((b) => b.st !== 'lane' && b.st !== 'gone')) padState({ mode: 'center', label: 'LANCIO', sub: 'TIENI', fill });
+    else padState({ mode: 'launch', label: 'LANCIO', fill });
+  }
+
   const pointers = bindPointers(canvas, SW, SH, {
     down(p) {
       if (s.balls.some((b) => b.st === 'lane') && p.x > LANE_X - 10 && p.y > 300) { touchLaunch.add(p.id); p.launch = true; return; }
@@ -1155,6 +1173,7 @@ export function createGame(canvas, hooks) {
       } else snd.chargeStop();
       s.charge = 0;
     }
+    padLaunch(laneB);
 
     // palline nell'hangar, sulla rampa, in orbita e nel tunnel warp
     for (const b of s.balls) {
@@ -1373,6 +1392,6 @@ export function createGame(canvas, hooks) {
   return {
     start: () => { loop.start(); if (s.t === 0) snd.start(); },
     stop: () => { loop.stop(); snd.stopAll(); touchFlip.forEach((t) => t.clear()); touchLaunch = new Set(); },
-    destroy: () => { loop.stop(); snd.close(); input.destroy(); pointers.destroy(); },
+    destroy: () => { loop.stop(); snd.close(); input.destroy(); pointers.destroy(); padState({ mode: 'flip' }); },
   };
 }

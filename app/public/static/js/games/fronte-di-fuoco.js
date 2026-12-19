@@ -15,15 +15,17 @@
 // RINFORZI: CONTRATTACCO, multiball a 3 con jackpot sulla rampa e sul carro.
 import { createLoop, Input, glow, noGlow, bindPointers, buzz } from './engine.js';
 import { createWarAudio } from './fronte-audio.js?v=2';
-import { createSkyBattle, drawSkyScene } from './fronte-cielo.js?v=1';
+import { createSkyBattle, drawSkyScene } from './fronte-cielo.js?v=2';
 import { POSTER_H, seeded, cachedLayer, fitFont, drawLogo, drawPlate, drawCabinet, cabinetLayout, scanlines, vignette, throttled } from './pinball-poster.js?v=1';
 
 export const SIZE = Object.freeze({ w: 450, h: 800 });
-// pulsantiera touch sotto lo schermo (play.js): ogni tasto simula un tasto della tastiera
+// pulsantiera touch sotto lo schermo (play.js): una barra a tutta larghezza, meta' sinistra = paletta sinistra,
+// meta' destra = paletta destra (un pollice per parte); quando la pallina aspetta, la barra diventa il LANCIO
 export const TOUCH_PAD = Object.freeze([
-  { code: 'ArrowLeft', icon: 'left', color: '#ffb238', wide: true, side: 'l' },
-  { code: 'Space', label: 'LANCIO', color: '#ff3340', wide: true, side: 'r' },
-  { code: 'ArrowRight', icon: 'right', color: '#ffb238', wide: true, side: 'r' },
+  { flipbar: true,
+    l: { code: 'ArrowLeft', label: 'SINISTRA', color: '#ffb238' },
+    r: { code: 'ArrowRight', label: 'DESTRA', color: '#ffb238' },
+    c: { code: 'Space', label: 'LANCIO', color: '#ff3340' } },
 ]);
 
 const SW = SIZE.w;
@@ -1026,6 +1028,22 @@ export function createGame(canvas, hooks) {
   const touchFlip = [new Set(), new Set()];
   let touchLaunch = new Set();
 
+  // barra touch dei flipper (touch-pad.js): le dice cosa fare (palette, lancio, bomba); la manda solo se cambia
+  let padKey = '';
+  function padState(d) {
+    const k = JSON.stringify(d);
+    if (k === padKey) return;
+    padKey = k;
+    window.dispatchEvent(new CustomEvent('pad-flipbar', { detail: d }));
+  }
+  function padLaunch(laneB) {
+    if (!laneB) { padState({ mode: 'flip' }); return; }
+    const fill = Math.round(s.charge * 20) / 20;
+    // pallina pronta e nessun'altra sul tavolo: tutta la barra e' la molla; durante il multiball resta al centro
+    if (s.balls.some((b) => b.st !== 'lane' && b.st !== 'gone')) padState({ mode: 'center', label: 'LANCIO', sub: 'TIENI', fill });
+    else padState({ mode: 'launch', label: 'LANCIO', fill });
+  }
+
   const pointers = bindPointers(canvas, SW, SH, {
     down(p) {
       if (!s.sky && s.balls.some((b) => b.st === 'lane') && p.x > LANE_X - 10 && p.y > 300 && s.camY > -10) { touchLaunch.add(p.id); p.launch = true; return; }
@@ -1794,6 +1812,9 @@ export function createGame(canvas, hooks) {
     if (s.sky) {
       const kb = input.wasPressed('Space', 'ArrowDown', 'Enter', 'ArrowUp') || s.touchBomb;
       s.touchBomb = false;
+      // barra touch: ai lati si vira, al centro la BOMBA con le bombe rimaste
+      const bombs = s.sky.state?.bombs ?? 0;
+      padState({ mode: 'center', l: 'VIRA', r: 'VIRA', label: 'BOMBA', count: bombs, max: Math.max(4, bombs), off: bombs <= 0, sub: bombs <= 0 ? 'ESAURITE' : '', color: '#ff7a1a' });
       s.sky.update(dt, {
         left: input.isDown('ArrowLeft', 'KeyZ', 'KeyA', 'ShiftLeft') || touchFlip[0].size > 0,
         right: input.isDown('ArrowRight', 'KeyM', 'KeyD', 'ShiftRight', 'Slash') || touchFlip[1].size > 0,
@@ -1927,6 +1948,7 @@ export function createGame(canvas, hooks) {
       } else snd.chargeStop();
       s.charge = 0;
     }
+    padLaunch(laneB);
 
     // palline ferme nelle buche o lungo i percorsi
     for (const b of s.balls) {
@@ -2308,7 +2330,7 @@ export function createGame(canvas, hooks) {
   return {
     start: () => { loop.start(); if (s.t === 0) snd.start(); },
     stop: () => { loop.stop(); snd.stopAll(); touchFlip.forEach((t) => t.clear()); touchLaunch = new Set(); },
-    destroy: () => { loop.stop(); snd.close(); input.destroy(); pointers.destroy(); },
+    destroy: () => { loop.stop(); snd.close(); input.destroy(); pointers.destroy(); padState({ mode: 'flip' }); },
     // solo per le prove automatiche (simulazioni del limite anti-cheat): nessun effetto sul server
     _sim: { s, update, render, startMael },
   };

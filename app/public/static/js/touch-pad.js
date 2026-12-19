@@ -4,6 +4,9 @@
 // Un elemento { slider: true, label, color } e' invece una barra orizzontale: il dito sulla barra indica la
 // posizione (0..1) e la barra la manda al gioco con l'evento window 'pad-slider' ({ value, active }); il gioco
 // puo' rimettere a posto il cursore con l'evento 'pad-slider-set' ({ value }).
+// Un elemento { flipbar: true, l, r, c } e' la barra dei flipper: tutta la larghezza, meta' sinistra e meta' destra
+// (un pollice per parte), con una zona centrale che compare solo quando serve. Il gioco la cambia con l'evento
+// window 'pad-flipbar' (vedi flipbar()).
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const ICONS = {
   left: 'M6 12 L18 3 L18 21 Z',
@@ -43,6 +46,7 @@ export function mountTouchPad(container, buttons) {
   const send = (type, code) => window.dispatchEvent(new KeyboardEvent(type, { code, key: KEY_NAMES[code] || code, bubbles: true }));
   buttons.forEach((b, i) => {
     if (b.slider) { (b.side === 'r' ? groups.r : groups.l).append(slider(b)); return; }
+    if (b.flipbar) { container.classList.add('has-flipbar'); groups.l.append(flipbar(b, send)); return; }
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = b.wide ? 'pad-btn wide' : 'pad-btn';
@@ -105,5 +109,96 @@ function slider(b) {
   el.addEventListener('contextmenu', (e) => e.preventDefault());
   // il gioco riallinea il cursore (per esempio quando l'eroe si muove con le frecce o toccando lo schermo)
   window.addEventListener('pad-slider-set', (e) => { if (!fingers.size && Number.isFinite(e.detail?.value)) set(e.detail.value); });
+  return el;
+}
+
+// barra dei flipper a tutta larghezza. b = { l, r, c }: ogni zona { code, label, color }.
+// Il gioco descrive cosa fa la barra con l'evento window 'pad-flipbar', detail:
+//   { mode: 'flip' }                               meta' sinistra e meta' destra (le palette)
+//   { mode: 'launch', fill }                       tutta la barra e' il LANCIO (fill = carica della molla 0..1)
+//   { mode: 'center', label, sub, fill, count, max, off, l, r }
+//                                                  palette ai lati e un pulsante al centro (es. lancio o bomba,
+//                                                  count/max = pallini dei colpi rimasti, off = esaurito)
+// Ogni dito resta legato alla zona che ha toccato per prima: niente cambi a meta' pressione.
+function flipbar(b, send) {
+  const el = document.createElement('div');
+  el.className = 'pad-flipbar';
+  el.setAttribute('role', 'group');
+  el.setAttribute('aria-label', 'Comandi del flipper');
+  el.innerHTML = '<div class="fb-zone l"><span class="fb-ico"></span><span class="fb-label"></span><span class="fb-sub"></span></div>'
+    + '<div class="fb-zone c"><span class="fb-label"></span><span class="fb-dots"></span><span class="fb-sub"></span></div>'
+    + '<div class="fb-zone r"><span class="fb-ico"></span><span class="fb-label"></span><span class="fb-sub"></span></div>'
+    + '<div class="fb-launch"><span class="fb-label"></span><span class="fb-sub"></span></div>';
+  const zones = { l: el.querySelector('.fb-zone.l'), c: el.querySelector('.fb-zone.c'), r: el.querySelector('.fb-zone.r') };
+  const launchBox = el.querySelector('.fb-launch');
+  for (const k of ['l', 'c', 'r']) zones[k].style.setProperty('--c', b[k]?.color || '#00f0ff');
+  launchBox.style.setProperty('--c', b.c?.color || '#00f0ff');
+  const txt = (node, sel, t) => { node.querySelector(sel).textContent = t || ''; };
+  const held = new Map(); // codice -> numero di dita
+  const fingers = new Map(); // pointerId -> { code, zone }
+  let mode = 'flip';
+  let centerOff = false;
+  const lit = () => {
+    for (const k of ['l', 'c', 'r']) zones[k].classList.toggle('on', [...fingers.values()].some((f) => f.zone === k));
+    el.classList.toggle('on', [...fingers.values()].some((f) => f.launch));
+  };
+  const press = (code) => { const n = held.get(code) || 0; held.set(code, n + 1); if (!n) send('keydown', code); };
+  const release = (code) => { const n = held.get(code) || 0; if (n <= 1) { held.delete(code); if (n) send('keyup', code); } else held.set(code, n - 1); };
+  // zona sotto il dito (o la piu' vicina): vale sia per la barra in basso sia per le colonne ai lati in orizzontale
+  const zoneAt = (e) => {
+    let best = 'l'; let bd = Infinity;
+    for (const k of mode === 'center' ? ['c', 'l', 'r'] : ['l', 'r']) {
+      const z = zones[k].getBoundingClientRect();
+      const dx = Math.max(z.left - e.clientX, 0, e.clientX - z.right);
+      const dy = Math.max(z.top - e.clientY, 0, e.clientY - z.bottom);
+      if (dx * dx + dy * dy < bd) { bd = dx * dx + dy * dy; best = k; }
+    }
+    return best;
+  };
+  el.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    // cattura sulla zona: col telefono in orizzontale la barra non ha un riquadro suo (display: contents)
+    const tgt = e.target.closest?.('.fb-zone') || el;
+    try { tgt.setPointerCapture(e.pointerId); } catch { /* ignorato */ }
+    const zone = zoneAt(e);
+    if (zone === 'c' && centerOff) return;
+    const launch = mode === 'launch';
+    const code = launch ? b.c?.code : b[zone]?.code;
+    if (!code) return;
+    fingers.set(e.pointerId, { code, zone, launch });
+    press(code); lit(); navigator.vibrate?.(8);
+  });
+  const up = (e) => {
+    const f = fingers.get(e.pointerId);
+    if (!f) return;
+    fingers.delete(e.pointerId);
+    release(f.code); lit();
+  };
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+  el.addEventListener('lostpointercapture', up);
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
+  const apply = (d = {}) => {
+    mode = ['launch', 'center'].includes(d.mode) ? d.mode : 'flip';
+    el.dataset.mode = mode;
+    // in modalita' lancio anche le due meta' dicono LANCIO (col telefono in orizzontale sono separate)
+    const launchLabel = d.label || b.c?.label;
+    txt(zones.l, '.fb-label', mode === 'launch' ? launchLabel : d.l || b.l?.label);
+    txt(zones.r, '.fb-label', mode === 'launch' ? launchLabel : d.r || b.r?.label);
+    txt(zones.l, '.fb-sub', mode === 'launch' ? '' : d.lsub ?? b.l?.sub); txt(zones.r, '.fb-sub', mode === 'launch' ? '' : d.rsub ?? b.r?.sub);
+    const fill = Math.max(0, Math.min(1, Number(d.fill) || 0));
+    el.style.setProperty('--fill', fill.toFixed(3));
+    txt(launchBox, '.fb-label', launchLabel); txt(launchBox, '.fb-sub', d.sub ?? 'TIENI PREMUTO, POI RILASCIA');
+    txt(zones.c, '.fb-label', d.label || b.c?.label); txt(zones.c, '.fb-sub', d.sub);
+    centerOff = mode === 'center' && !!d.off;
+    zones.c.classList.toggle('off', centerOff);
+    const cc = d.color || b.c?.color || '#00f0ff';
+    zones.c.style.setProperty('--c', cc); launchBox.style.setProperty('--c', cc); el.style.setProperty('--lc', cc);
+    const dots = zones.c.querySelector('.fb-dots');
+    dots.replaceChildren();
+    for (let i = 0; i < (d.max | 0); i++) { const s = document.createElement('i'); if (i < (d.count | 0)) s.className = 'full'; dots.append(s); }
+  };
+  apply({ mode: 'flip' });
+  window.addEventListener('pad-flipbar', (e) => apply(e.detail));
   return el;
 }
