@@ -6,8 +6,8 @@
 // Pensato prima di tutto per il telefono: la barra di controllo sotto lo schermo (o il dito sullo schermo)
 // sposta l'eroe, si spara da soli, il pulsante BOMBARDA (o un secondo dito) chiama l'artiglieria. Tra un'ondata e l'altra c'e' l'ARMERIA.
 import { createLoop, Input, bindPointers, buzz } from './engine.js';
-import * as A from './bastione-art.js?v=5';
-import { drawBoss, previewBoss } from './bastione-boss.js?v=3';
+import * as A from './bastione-art.js?v=6';
+import { drawBoss, previewBoss } from './bastione-boss.js?v=4';
 import { createBastioneAudio } from './bastione-audio.js?v=3';
 
 export const SIZE = Object.freeze({ w: 450, h: 800 });
@@ -1175,7 +1175,9 @@ export function createGame(canvas, hooks) {
       for (const [wd, col] of [[(10 + k * 8) * jit, `rgba(255,43,214,${0.18 + k * 0.15})`], [(4 + k * 3) * jit, 'rgba(255,120,240,0.7)'], [1.6 + k, 'rgba(255,255,255,0.95)']]) {
         ctx.strokeStyle = col; ctx.lineWidth = wd; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(tw.target.x, tw.target.y); ctx.stroke();
       }
-      A.blit(ctx, A.glowDot(PINK, 4 + k * 3), tw.target.x, tw.target.y, { add: true });
+      // raggio intero: con un valore continuo ogni fotogramma creava un nuovo sprite in cache (memoria che cresceva
+      // senza limite finche' il telefono si bloccava)
+      A.blit(ctx, A.glowDot(PINK, 4 + Math.round(k * 3)), tw.target.x, tw.target.y, { add: true });
       light(tw.target.x, tw.target.y, 50 + k * 40, PINK, 0.8); light(x, y, 40, PINK, 0.6);
     });
     for (const b of s.bolts) {
@@ -1644,7 +1646,10 @@ export function createGame(canvas, hooks) {
     }
     render();
   }
-  const loop = createLoop(update, frame);
+  // un errore imprevisto in un solo fotogramma non deve fermare per sempre il ciclo del gioco
+  let errLogged = 0;
+  const safe = (fn) => (dt) => { try { fn(dt); } catch (e) { if (errLogged++ < 5) console.error('Ultimo Bastione:', e); } };
+  const loop = createLoop(safe(update), safe(frame));
   hooks.onLives?.(s.lives);
   hooks.onScore?.(0);
   render();

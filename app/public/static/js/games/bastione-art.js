@@ -37,10 +37,14 @@ function tint(src, color) {
   g.drawImage(src, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = color; g.fillRect(0, 0, c.width, c.height);
   return c;
 }
+// tetto alla cache: in una partita servono poche centinaia di sprite; se per un errore se ne creano di continuo
+// si svuota tutto (gli sprite si rifanno quando servono) invece di riempire la memoria del telefono
+const CACHE_MAX = 1500;
 export function sprite(key, w, h, draw, scale) {
   if (scale === undefined) scale = SS;
   let s = cache.get(key);
   if (s) return s;
+  if (cache.size >= CACHE_MAX) clearSprites();
   const c = document.createElement('canvas'); c.width = Math.ceil(w * scale); c.height = Math.ceil(h * scale);
   watchLoss(c);
   const g = c.getContext('2d'); g.scale(scale, scale); g.translate(w / 2, h / 2); draw(g);
@@ -679,6 +683,7 @@ export function wallSprite(damage) {
 // ------------------------------ luci ed effetti ---------------------------------
 // alone morbido colorato (per luci additive, esplosioni, bagliori)
 export function glowDot(color, r) {
+  r = Math.max(1, Math.round(r * 2) / 2); // a mezzi pixel: pochi sprite riusati, mai uno nuovo per ogni valore
   return sprite(`dot:${color}:${r}`, r * 6, r * 6, (g) => {
     const gr = g.createRadialGradient(0, 0, 0, 0, 0, r * 3);
     gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.2, color); gr.addColorStop(0.5, color + '55'); gr.addColorStop(1, color + '00');
