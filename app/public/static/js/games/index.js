@@ -1,6 +1,6 @@
 // Registro dei giochi lato client (whitelist: nessun import dinamico da input utente)
-import * as starCatcher from './star-catcher.js';
-import * as synthRunner from './synth-runner.js';
+import * as starCatcher from './star-catcher.js?v=2';
+import * as synthRunner from './synth-runner.js?v=2';
 import * as armataStellare from './armata-stellare.js?v=6';
 import * as neonStack from './neon-stack.js';
 import * as voidSiege from './void-siege.js';
