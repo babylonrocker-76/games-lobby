@@ -6,9 +6,9 @@
 // Pensato prima di tutto per il telefono: la barra di controllo sotto lo schermo (o il dito sullo schermo)
 // sposta l'eroe, si spara da soli, il pulsante BOMBARDA (o un secondo dito) chiama l'artiglieria. Tra un'ondata e l'altra c'e' l'ARMERIA.
 import { createLoop, Input, bindPointers, buzz } from './engine.js';
-import * as A from './bastione-art.js?v=6';
-import { drawBoss, previewBoss } from './bastione-boss.js?v=4';
-import { createBastioneAudio } from './bastione-audio.js?v=3';
+import * as A from './bastione-art.js?v=7';
+import { drawBoss, previewBoss } from './bastione-boss.js?v=5';
+import { createBastioneAudio } from './bastione-audio.js?v=4';
 
 export const SIZE = Object.freeze({ w: 450, h: 800 });
 // pulsantiera touch sotto lo schermo (play.js): ogni tasto simula un tasto della tastiera
@@ -68,7 +68,18 @@ const FOES = {
   melma: { hp: 90, r: 17, speed: 26, armor: 0, wall: 10, gold: 10, pts: 300, cost: 7, from: 5, w: 1.5, blood: '#ff2bd6' },
   mini: { hp: 24, r: 9, speed: 52, armor: 0, wall: 4, gold: 2, pts: 60, cost: 0, from: 99, w: 0, blood: '#ff2bd6' },
   troll: { hp: 620, r: 30, speed: 18, armor: 4, wall: 45, gold: 50, pts: 1200, cost: 22, from: 6, w: 0.9, blood: '#ff3048' },
+  // alieni d'assalto (atk): dalla 7a ondata in poi, e ogni ondata ne arrivano di piu'
+  // kamikaze: corre e si fa esplodere sulle mura (blast = danno dell'esplosione); se lo abbatti esplode tra i suoi
+  kamikaze: { hp: 40, r: 11, speed: 66, armor: 0, wall: 0, blast: 34, gold: 9, pts: 400, cost: 4, from: 7, w: 1.5, blood: '#ffb020', atk: true },
+  // cecchino: si ferma lontano, prende la mira con un raggio rosso e spara un colpo velocissimo sull'eroe
+  cecchino: { hp: 70, r: 13, speed: 34, armor: 1, wall: 5, gold: 16, pts: 500, cost: 7, from: 8, w: 1.2, blood: '#ff3048', atk: true },
+  // mortaio: dalle retrovie tira bombe a parabola sulle mura, sulle torri (le stordisce) e sull'eroe
+  mortaio: { hp: 170, r: 18, speed: 22, armor: 3, wall: 8, gold: 22, pts: 650, cost: 10, from: 9, w: 1.0, blood: '#ffb020', atk: true },
+  // drone bomba: vola, sceglie una torre o un tratto di mura e ci si schianta sopra
+  drone: { hp: 34, r: 11, speed: 120, armor: 0, wall: 0, blast: 28, gold: 10, pts: 450, cost: 4, from: 11, w: 1.2, blood: '#ff8a2a', flyer: true, atk: true },
 };
+// dalla 10a ondata gli assaltatori sparano col cannone a braccio mentre avanzano
+const BRUTO_GUN_WAVE = 10;
 const BOSSES = [
   { kind: 'golem', name: 'COLOSSO MECCANICO', sub: 'CAMMINATORE CON MORTAI AL PLASMA', hp: 2600, r: 50, speed: 14, armor: 3, gold: 400, pts: 25000 },
   { kind: 'regina', name: 'MADRE ALVEARE', sub: 'REGINA DEI PREDATORI ALATI', hp: 3600, r: 46, speed: 40, armor: 0, gold: 600, pts: 40000, flyer: true },
@@ -81,7 +92,7 @@ const goldScale = (w) => 1 + 0.035 * (w - 1);
 
 // ------------------------------ schermata d'attesa / locandina ---------------------
 // nomi mostrati al giocatore
-const FOE_NAMES = { ratto: 'RAZZIATORI', predone: 'SOLDATI XENO', bruto: 'ASSALTATORI', arpia: 'PREDATORI ALATI', sputacido: 'ARTIGLIERI', scarabeo: 'CORAZZATI', melma: 'REPLICANTI', troll: 'TITANI' };
+const FOE_NAMES = { ratto: 'RAZZIATORI', predone: 'SOLDATI XENO', bruto: 'ASSALTATORI', arpia: 'PREDATORI ALATI', sputacido: 'ARTIGLIERI', scarabeo: 'CORAZZATI', melma: 'REPLICANTI', troll: 'TITANI', kamikaze: 'KAMIKAZE', cecchino: 'CECCHINI', mortaio: 'MORTAI', drone: 'DRONI BOMBA' };
 
 // ------------------------------ schermata d'attesa / locandina ---------------------
 function searchlights(ctx, t) {
@@ -295,7 +306,12 @@ export function createGame(canvas, hooks) {
     const list = [];
     while (budget > 0) {
       let tot = 0;
-      const weights = pool.map(([k, f]) => { const wt = f.w * (k === 'troll' ? 1 + (w - 6) * 0.12 : 1) * (k === 'ratto' || k === 'predone' ? Math.max(0.4, 1 - w * 0.03) : 1); tot += wt; return wt; });
+      const weights = pool.map(([k, f]) => {
+        let wt = f.w * (k === 'troll' ? 1 + (w - 6) * 0.12 : 1) * (k === 'ratto' || k === 'predone' ? Math.max(0.4, 1 - w * 0.03) : 1);
+        // chi colpisce a distanza o esplode diventa sempre piu' frequente (fino al triplo)
+        if (f.atk || k === 'sputacido') wt *= Math.min(3, 1 + (w - f.from) * 0.12);
+        tot += wt; return wt;
+      });
       let x = r() * tot; let pick = pool[0];
       for (let i = 0; i < pool.length; i++) { x -= weights[i]; if (x <= 0) { pick = pool[i]; break; } }
       list.push(pick[0]); budget -= pick[1].cost;
@@ -326,7 +342,10 @@ export function createGame(canvas, hooks) {
   }
   function waveHint(w) {
     const firsts = Object.entries(FOES).filter(([, f]) => f.from === w).map(([k]) => k);
-    const names = { bruto: 'ARRIVANO GLI ASSALTATORI', arpia: 'PREDATORI ALATI: PUNTANO SU DI TE, SCHIVALI!', sputacido: 'ARTIGLIERI: SPARANO DA LONTANO, SCHIVA I COLPI', scarabeo: 'CORAZZATI: LASER ED ELETTRICITA\' LI PERFORANO', melma: 'REPLICANTI: SI DIVIDONO IN TRE', troll: 'TITANI: SFONDANO LE MURA, FERMALI PRESTO' };
+    const names = { bruto: 'ARRIVANO GLI ASSALTATORI', arpia: 'PREDATORI ALATI: PUNTANO SU DI TE, SCHIVALI!', sputacido: 'ARTIGLIERI: SPARANO DA LONTANO, SCHIVA I COLPI', scarabeo: 'CORAZZATI: LASER ED ELETTRICITA\' LI PERFORANO', melma: 'REPLICANTI: SI DIVIDONO IN TRE', troll: 'TITANI: SFONDANO LE MURA, FERMALI PRESTO',
+      kamikaze: 'KAMIKAZE: ESPLODONO SULLE MURA, ABBATTILI PRIMA', cecchino: 'CECCHINI: QUANDO VEDI IL RAGGIO ROSSO, SPOSTATI!',
+      mortaio: 'MORTAI: BOMBE SU MURA E TORRI, OCCHIO AI CERCHI', drone: 'DRONI BOMBA: SI SCHIANTANO SULLE TORRI' };
+    if (w === BRUTO_GUN_WAVE) return 'GLI ASSALTATORI ORA SPARANO!';
     return firsts.map((k) => names[k]).filter(Boolean)[0] || '';
   }
   function spawnFoe(kind, x, y = -20) {
@@ -338,6 +357,11 @@ export function createGame(canvas, hooks) {
       sway: r() * TAU, stopY: 300 + r() * 160, dive: null, cool: 2 + r() * 2,
     };
     if (foe.flyer) { foe.state = 'hover'; foe.hoverY = 160 + r() * 200; foe.cool = 1.5 + r() * 2.5; }
+    // tiratori: si fermano nelle retrovie
+    if (kind === 'cecchino') { foe.stopY = 110 + r() * 140; foe.cool = 0.3 + r() * 0.8; }
+    if (kind === 'mortaio') { foe.stopY = 90 + r() * 120; foe.cool = 0.6 + r() * 1.2; }
+    if (kind === 'drone') { foe.hoverY = 140 + r() * 160; foe.cool = 1 + r() * 2; }
+    if (kind === 'bruto') foe.gunT = 1.5 + r() * 2.5;
     s.foes.push(foe);
     return foe;
   }
@@ -400,6 +424,24 @@ export function createGame(canvas, hooks) {
       }
     }
     if (f.kind === 'troll') { explode(f.x, f.y, 1.2, false); s.shake = Math.max(s.shake, 0.2); }
+    // abbattuti in campo, kamikaze e droni scoppiano e feriscono gli alieni vicini (reazioni a catena)
+    if ((f.kind === 'kamikaze' || f.kind === 'drone') && !f.detonated) {
+      f.detonated = true;
+      explode(f.x, f.y, 0.9, true, '#ffb020');
+      setTimeoutFx(0.05, () => { for (const o of s.foes) if (o !== f && o.hp > 0 && dist2(o.x, o.y, f.x, f.y) < (46 + o.r) ** 2) damage(o, 40 * hpScale(w) * 0.5, { silent: true }); });
+    }
+  }
+  // kamikaze o drone che arriva a segno: esplosione sulle mura, stordisce le torri vicine e ferisce l'eroe se e' li' accanto
+  function detonate(f) {
+    if (f.hp <= 0) return;
+    f.detonated = true; f.hp = 0;
+    const w = wave();
+    const x = f.x; const y = Math.max(f.y, WALL_Y - 8);
+    explode(x, y, 1.4, true, '#ffb020');
+    hurtWall(FOES[f.kind].blast * (1 + w * 0.05), x, true);
+    for (let i = 0; i < 5; i++) { const tw = s.towers[i]; if (tw && Math.abs(SLOT_X[i] - x) < 55) tw.stun = Math.max(tw.stun || 0, f.kind === 'drone' ? 2.4 : 1.4); }
+    if (Math.abs(s.hero.x - x) < 30) hurtHero();
+    s.flash = Math.max(s.flash, 0.12); s.flashColor = '#ffb020';
   }
   const timers = [];
   function setTimeoutFx(delay, fn) { timers.push({ t: delay, fn }); }
@@ -730,11 +772,27 @@ export function createGame(canvas, hooks) {
       if (f.flyer) { updateFlyer(f, dt, slowK); continue; }
       const stopAt = WALL_Y - f.r * 0.55;
       if (f.kind === 'sputacido' && f.state === 'walk' && f.y >= f.stopY) f.state = 'spit';
-      if (f.state === 'walk') {
-        f.sway += dt * 2;
-        f.y += f.speed * slowK * dt;
-        f.x += Math.sin(f.sway) * 8 * dt;
-        if (f.y >= stopAt) { f.y = stopAt; f.state = 'attack'; }
+      if ((f.kind === 'cecchino' || f.kind === 'mortaio') && f.state === 'walk' && f.y >= f.stopY) f.state = f.kind === 'cecchino' ? 'snipe' : 'mortar';
+      // il kamikaze, arrivato a meta' campo, accende la sacca e scatta verso le mura
+      if (f.kind === 'kamikaze' && f.state === 'walk' && f.y > 360) { f.state = 'rush'; snd.beep(f.x); }
+      if (f.state === 'walk' || f.state === 'rush') {
+        f.sway += dt * (f.state === 'rush' ? 6 : 2);
+        f.y += f.speed * slowK * dt * (f.state === 'rush' ? 1.9 : 1);
+        f.x += Math.sin(f.sway) * (f.state === 'rush' ? 30 : 8) * dt;
+        if (f.kind === 'bruto' && w >= BRUTO_GUN_WAVE && f.y > 60 && s.phase === 'wave') {
+          f.gunT -= dt * slowK;
+          if (f.gunT <= 0) {
+            f.gunT = Math.max(2.2, 4.5 - (w - BRUTO_GUN_WAVE) * 0.08) + r() * 1.5;
+            const v = aimAtHero(f.x - 14, f.y - 8, 240 + w * 2);
+            s.eshots.push({ k: 'bolt', x: f.x - 14, y: f.y - 8, vx: v.vx, vy: v.vy, r: 5 });
+            snd.spit(f.x); f.bump = 0.12;
+          }
+        }
+        if (f.y >= stopAt) {
+          f.y = stopAt;
+          if (f.kind === 'kamikaze') { detonate(f); continue; }
+          f.state = 'attack';
+        }
       } else if (f.state === 'attack') {
         f.atkT -= dt * slowK;
         if (f.atkT <= 0) {
@@ -750,6 +808,41 @@ export function createGame(canvas, hooks) {
           const v = aimAtHero(f.x, f.y + 8, 210 + w * 3);
           s.eshots.push({ k: 'acid', x: f.x, y: f.y + 10, vx: v.vx, vy: v.vy, r: 6 });
           snd.spit(f.x); f.bump = 0.15;
+        }
+      } else if (f.state === 'snipe') {
+        // cecchino: ricarica, poi prende la mira (raggio rosso che segue l'eroe), lo blocca e spara
+        if (f.aim) {
+          f.aim.t += dt * slowK;
+          if (f.aim.t < f.aim.lock) { f.aim.tx = s.hero.x; }
+          if (f.aim.t >= f.aim.max) {
+            const a = Math.atan2(WALK_Y - 8 - (f.y + 14), f.aim.tx - f.x);
+            const sp = 620 + w * 6;
+            s.eshots.push({ k: 'laser', x: f.x, y: f.y + 14, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: 4 });
+            snd.snipe(f.x); f.bump = 0.15; f.aim = null;
+            f.cool = Math.max(1.8, 3.4 - (w - 8) * 0.05) + r() * 1.2;
+          }
+        } else {
+          f.cool -= dt * slowK;
+          // non piu' di 3 cecchini in mira nello stesso momento: si deve poter schivare
+          if (f.cool <= 0 && s.phase === 'wave') {
+            if (s.foes.filter((o) => o.aim).length < 3) { f.aim = { t: 0, lock: 0.75, max: 1.15, tx: s.hero.x }; snd.charge(f.x); } else f.cool = 0.4;
+          }
+        }
+      } else if (f.state === 'mortar') {
+        f.cool -= dt * slowK;
+        if (f.cool <= 0 && s.phase === 'wave') {
+          f.cool = Math.max(2.4, 4.6 - (w - 9) * 0.07) + r() * 1.4;
+          // bersaglio: una torre costruita, l'eroe o un tratto di mura
+          const built = s.towers.map((tw, i) => (tw ? i : -1)).filter((i) => i >= 0);
+          let tx; let ty = WALL_Y + 4; let onHero = false;
+          const roll = r();
+          if (built.length && roll < 0.45) tx = SLOT_X[built[Math.floor(r() * built.length)]] + (r() - 0.5) * 16;
+          else if (roll < 0.75) { tx = s.hero.x + s.hero.vx * 0.4; ty = WALK_Y - 6; onHero = true; }
+          else tx = f.x + (r() - 0.5) * 120;
+          tx = clamp(tx, 16, W - 16);
+          s.eshots.push({ k: 'shell', x: f.x, y: f.y - 6, x0: f.x, y0: f.y - 6, tx, ty, t: 0, T: 1.5 + r() * 0.3, h: 0, onHero, r: 8 });
+          snd.thump(f.x); f.bump = 0.2;
+          s.fx.push({ k: 'smoke', x: f.x, y: f.y - 8, r: 7, life: 0.6, vx: 0, vy: -20 });
         }
       }
       if (f.bump) f.bump = Math.max(0, f.bump - dt);
@@ -775,6 +868,7 @@ export function createGame(canvas, hooks) {
   }
   function updateFlyer(f, dt, slowK) {
     const w = wave();
+    if (f.kind === 'drone') { updateDrone(f, dt, slowK); return; }
     if (f.state === 'hover') {
       f.sway += dt * 1.6;
       f.y += (f.hoverY - f.y) * Math.min(1, dt * 1.2) + (f.y < 0 ? f.speed * dt : 0);
@@ -796,6 +890,29 @@ export function createGame(canvas, hooks) {
     } else if (f.state === 'climb') {
       f.y -= 170 * dt; f.x += Math.sin(f.sway += dt * 3) * 60 * dt;
       if (f.y < f.hoverY) { f.state = 'hover'; f.cool = Math.max(1.2, 3.2 - w * 0.06) + r() * 1.5; }
+    }
+    f.x = clamp(f.x, 14, W - 14);
+  }
+  // drone bomba: si porta in quota, sceglie una torre (o le mura) e ci piomba sopra
+  function updateDrone(f, dt, slowK) {
+    const w = wave();
+    if (f.state === 'hover') {
+      f.sway += dt * 2.4;
+      f.y += (f.hoverY - f.y) * Math.min(1, dt * 1.4) + (f.y < 0 ? f.speed * dt : 0);
+      f.x += Math.sin(f.sway) * 50 * dt * slowK;
+      f.cool -= dt * slowK;
+      if (f.cool <= 0 && s.phase === 'wave' && f.y > 40) {
+        const built = s.towers.map((tw, i) => (tw ? i : -1)).filter((i) => i >= 0);
+        const tx = built.length && r() < 0.7 ? SLOT_X[built[Math.floor(r() * built.length)]] : clamp(f.x + (r() - 0.5) * 160, 20, W - 20);
+        const a = Math.atan2(WALL_Y - f.y, tx - f.x);
+        const v = (170 + w * 3) * (0.9 + r() * 0.2);
+        f.state = 'dive'; f.dive = { vx: Math.cos(a) * v, vy: Math.sin(a) * v, tx };
+        snd.beep(f.x);
+      }
+    } else if (f.state === 'dive') {
+      f.x += f.dive.vx * dt * slowK; f.y += f.dive.vy * dt * slowK;
+      if (r() < dt * 30) s.fx.push({ k: 'smoke', x: f.x - f.dive.vx * 0.04, y: f.y - f.dive.vy * 0.04, r: 3, life: 0.35 });
+      if (dist2(f.x, f.y, s.hero.x, WALK_Y - 8) < (f.r + 9) ** 2 || f.y >= WALL_Y - 6) detonate(f);
     }
     f.x = clamp(f.x, 14, W - 14);
   }
@@ -1073,12 +1190,26 @@ export function createGame(canvas, hooks) {
     // colpi nemici: acido e massi
     const hx = s.hero.x; const hy = WALK_Y - 8;
     for (const e of s.eshots) {
+      if (e.k === 'shell') {
+        // bomba del mortaio: vola alta (non tocca nessuno in volo) e scoppia dove era mirata
+        e.t += dt; const p = Math.min(1, e.t / e.T);
+        e.x = e.x0 + (e.tx - e.x0) * p; e.y = e.y0 + (e.ty - e.y0) * p; e.h = Math.sin(p * Math.PI) * 170;
+        if (p >= 1) {
+          e.dead = true;
+          explode(e.tx, e.ty, 1.1, true, '#ff8a1f');
+          if (dist2(e.tx, e.ty, hx, hy) < 32 ** 2) hurtHero();
+          const w = wave();
+          if (!e.onHero || Math.abs(e.tx - hx) >= 32) hurtWall(18 * (1 + w * 0.04), e.tx);
+          for (let i = 0; i < 5; i++) { const tw = s.towers[i]; if (tw && Math.abs(SLOT_X[i] - e.tx) < 40) tw.stun = Math.max(tw.stun || 0, 1.8); }
+        }
+        continue;
+      }
       e.x += e.vx * dt; e.y += e.vy * dt;
       if (e.rot !== undefined) e.rot += dt * 6;
       if (dist2(e.x, e.y, hx, hy) < (e.r + 8) ** 2) { e.dead = true; hurtHero(); continue; }
       if (e.y > WALK_Y + 30 || e.x < -20 || e.x > W + 20 || e.y < -40) {
         e.dead = true;
-        if (e.y > WALL_Y) { hurtWall(e.k === 'rock' ? 25 : 8, e.x); if (e.k === 'acid') s.fx.push({ k: 'drop', x: e.x, y: e.y, vx: 0, vy: -30, life: 0.3, color: A.ACID, sz: 4 }); else explode(e.x, e.y, 0.7); }
+        if (e.y > WALL_Y) { hurtWall(e.k === 'rock' ? 25 : e.k === 'laser' ? 5 : 8, e.x); if (e.k === 'acid') s.fx.push({ k: 'drop', x: e.x, y: e.y, vx: 0, vy: -30, life: 0.3, color: A.ACID, sz: 4 }); else explode(e.x, e.y, e.k === 'rock' ? 0.7 : 0.35, e.k === 'rock'); }
       }
     }
     s.eshots = s.eshots.filter((x) => !x.dead);
@@ -1158,7 +1289,19 @@ export function createGame(canvas, hooks) {
     // alieni a terra (dal piu' lontano al piu' vicino) e boss che camminano
     const walkers = s.foes.filter((f) => !f.flyer || f.isBoss).sort((a, b) => a.y - b.y);
     for (const f of walkers) drawFoe(f);
+    // raggi di mira dei cecchini: sottili mentre seguono l'eroe, lampeggianti quando il colpo e' bloccato
+    for (const f of s.foes) if (f.aim) {
+      const locked = f.aim.t >= f.aim.lock; const a = locked ? 0.5 + Math.sin(s.t * 50) * 0.45 : 0.18 + (f.aim.t / f.aim.lock) * 0.3;
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = `rgba(255,40,70,${a})`; ctx.lineWidth = locked ? 2 : 1;
+      ctx.beginPath(); ctx.moveTo(f.x, f.y + 14); ctx.lineTo(f.aim.tx, WALK_Y - 8); ctx.stroke(); ctx.restore();
+      A.blit(ctx, A.glowDot('#ff3048', 2), f.x, f.y + 14, { add: true, alpha: a });
+    }
     for (const e of s.eshots) if (e.k === 'rock') { ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(e.x + 8, e.y + 14, 9, 4, 0, 0, TAU); ctx.fill(); }
+    // bombe dei mortai: ombra a terra e cerchio rosso dove cadranno
+    for (const e of s.eshots) if (e.k === 'shell') {
+      const k = Math.min(1, e.t / e.T);
+      ctx.fillStyle = `rgba(0,0,0,${0.15 + k * 0.25})`; ctx.beginPath(); ctx.ellipse(e.x, e.y, 6 + k * 4, 3 + k * 2, 0, 0, TAU); ctx.fill();
+    }
     drawShield();
     // mura
     const pct = s.wallHp / s.wallMax;
@@ -1243,6 +1386,21 @@ export function createGame(canvas, hooks) {
       light(m.x, m.y, 40, '#ff8a2a', 0.6);
     }
     for (const e of s.eshots) {
+      if (e.k === 'shell') {
+        const k = Math.min(1, e.t / e.T); const blink = 0.5 + Math.sin(s.t * (10 + k * 20)) * 0.5;
+        ctx.save(); ctx.strokeStyle = `rgba(255,70,40,${0.35 + k * 0.5 * blink})`; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.arc(e.tx, e.ty, 30 - k * 8, 0, TAU); ctx.stroke();
+        ctx.beginPath(); ctx.arc(e.tx, e.ty, 4, 0, TAU); ctx.stroke(); ctx.restore();
+        A.blit(ctx, A.rockSprite(), e.x, e.y - e.h, { sc: 0.8 + (e.h / 170) * 0.5 }); light(e.x, e.y - e.h, 50, '#ff8a1f', 0.7);
+        continue;
+      }
+      if (e.k === 'laser') {
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; const n = Math.hypot(e.vx, e.vy);
+        for (const [wd, col] of [[6, 'rgba(255,40,70,0.35)'], [2, 'rgba(255,220,230,0.95)']]) { ctx.strokeStyle = col; ctx.lineWidth = wd; ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(e.x - (e.vx / n) * 34, e.y - (e.vy / n) * 34); ctx.stroke(); }
+        ctx.restore(); light(e.x, e.y, 36, '#ff3048', 0.7);
+        continue;
+      }
+      if (e.k === 'bolt') { A.blit(ctx, A.glowDot('#ff8a2a', 3), e.x, e.y, { add: true }); A.blit(ctx, A.glowDot('#fff0c0', 1.5), e.x, e.y, { add: true }); light(e.x, e.y, 34, '#ff8a2a', 0.6); continue; }
       if (e.k === 'rock') { A.blit(ctx, A.rockSprite(), e.x, e.y, { rot: e.rot }); light(e.x, e.y, 60, '#ff8a1f', 0.8); }
       else { A.blit(ctx, A.glowDot(A.ACID, 3), e.x, e.y, { add: true }); A.blit(ctx, A.glowDot('#d8ff9a', 1.5), e.x, e.y, { add: true }); light(e.x, e.y, 34, A.ACID, 0.6); }
     }
@@ -1324,6 +1482,11 @@ export function createGame(canvas, hooks) {
     if (f.flyer && f.state === 'dive') { A.blit(ctx, A.glowDot('#ff3df2', 4), f.x - f.dive.vx * 0.05, f.y - f.dive.vy * 0.05, { add: true, alpha: 0.6 }); }
     if (f.slow > 0) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.3 + r() * 0.2; ctx.strokeStyle = '#8ae8ff'; ctx.lineWidth = 1.2; ctx.beginPath(); for (let k = 0; k < 4; k++) { const a = r() * TAU; ctx.moveTo(f.x + Math.cos(a) * f.r * 0.4, f.y + Math.sin(a) * f.r * 0.4); ctx.lineTo(f.x + Math.cos(a) * f.r * 1.1, f.y + Math.sin(a) * f.r * 1.1); } ctx.stroke(); ctx.restore(); }
     if (f.burn > 0) light(f.x, f.y, f.r * 2.6, '#ff6a1f', 0.5);
+    // sacca del kamikaze in corsa e testata del drone in picchiata: luce che lampeggia sempre piu' in fretta
+    if ((f.kind === 'kamikaze' && f.state === 'rush') || (f.kind === 'drone' && f.state === 'dive')) {
+      const k = 0.5 + Math.sin(s.t * (f.kind === 'kamikaze' ? 10 + Math.max(0, f.y - 360) * 0.08 : 30)) * 0.5;
+      A.blit(ctx, A.glowDot('#ffb020', 4), f.x, f.y - 3, { add: true, alpha: 0.4 + k * 0.6 }); light(f.x, f.y, 40, '#ffb020', 0.3 + k * 0.6);
+    }
     if (f.frost > 0) {
       // congelato: velo di ghiaccio sopra il mostro
       ctx.save(); ctx.globalAlpha = Math.min(0.55, f.frost); A.blit(ctx, spr, f.x, f.y + bump, { rot, flash: true, alpha: 0.5 });

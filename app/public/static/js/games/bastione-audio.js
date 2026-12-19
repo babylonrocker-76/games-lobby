@@ -304,6 +304,27 @@ export function createBastioneAudio() {
       tone({ type: 'sine', f0: 200, f1: 900, dur: 0.15, vol: 0.05, fm: 300, fmRatio: 0.5, pan: xPan(x), wet: 0.2 });
       noise({ dur: 0.15, vol: 0.03, type: 'bandpass', f0: 800, f1: 2200, q: 4, pan: xPan(x), wet: 0.1 });
     },
+    // cecchino che carica il raggio: un fischio che sale
+    charge(x) {
+      if (!ready() || !gate('charge', 0.25)) return;
+      tone({ type: 'sine', f0: 600, f1: 2400, dur: 0.9, a: 0.05, vol: 0.022, fm: 40, fmRatio: 0.25, pan: xPan(x), wet: 0.25 });
+    },
+    // colpo del cecchino
+    snipe(x) {
+      if (!ready() || !gate('snipe', 0.1)) return;
+      tone({ type: 'sawtooth', f0: 3200, f1: 300, dur: 0.22, vol: 0.04, lp: 5000, lpEnd: 800, pan: xPan(x), wet: 0.3, ech: 0.15 });
+    },
+    // partenza della bomba del mortaio
+    thump(x) {
+      if (!ready() || !gate('thump', 0.15)) return;
+      tone({ type: 'sine', f0: 140, f1: 50, dur: 0.25, vol: 0.12, pan: xPan(x), wet: 0.25 });
+      noise({ dur: 0.18, vol: 0.05, type: 'lowpass', f0: 900, f1: 200, q: 1, pan: xPan(x), wet: 0.2 });
+    },
+    // il kamikaze inizia la corsa: bip d'allarme
+    beep(x) {
+      if (!ready() || !gate('beep', 0.2)) return;
+      for (let i = 0; i < 3; i++) tone({ type: 'square', f0: 1800, at: i * 0.09, dur: 0.05, vol: 0.018, lp: 4000, pan: xPan(x), wet: 0.1 });
+    },
     screech(x) {
       if (!ready() || !gate('screech', 0.5)) return;
       tone({ type: 'sawtooth', f0: 2200, f1: 700, dur: 0.35, a: 0.02, vol: 0.03, lp: 4000, fm: 1500, fmRatio: 1.33, pan: xPan(x), wet: 0.35, ech: 0.2 });
