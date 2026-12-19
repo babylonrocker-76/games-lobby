@@ -6,9 +6,9 @@
 // Pensato prima di tutto per il telefono: la barra di controllo sotto lo schermo (o il dito sullo schermo)
 // sposta l'eroe, si spara da soli, il pulsante BOMBARDA (o un secondo dito) chiama l'artiglieria. Tra un'ondata e l'altra c'e' l'ARMERIA.
 import { createLoop, Input, bindPointers, buzz } from './engine.js';
-import * as A from './bastione-art.js?v=4';
-import { drawBoss, previewBoss } from './bastione-boss.js?v=2';
-import { createBastioneAudio } from './bastione-audio.js?v=2';
+import * as A from './bastione-art.js?v=5';
+import { drawBoss, previewBoss } from './bastione-boss.js?v=3';
+import { createBastioneAudio } from './bastione-audio.js?v=3';
 
 export const SIZE = Object.freeze({ w: 450, h: 800 });
 // pulsantiera touch sotto lo schermo (play.js): ogni tasto simula un tasto della tastiera
@@ -32,7 +32,13 @@ const WEAPONS = [
   { name: 'VENTAGLIO FOTONICO', rate: 8, dmg: 13, n: 3, gap: 0, spread: 0.12, pierce: 0, color: '#ffb020', cost: 950 },
   { name: 'CANNONE PULSAR', rate: 9, dmg: 17, n: 3, gap: 0, spread: 0.1, pierce: 1, color: '#c45dff', cost: 1700 },
   { name: 'ANNIENTATORE', rate: 11, dmg: 21, n: 5, gap: 0, spread: 0.085, pierce: 2, color: '#ff2b6a', cost: 2800 },
+  // armi pesanti: piu' colpi che trapassano piu' mostri; dall'8 ogni colpo esplode e ferisce chi sta vicino
+  { name: 'FUCILE A ROTAIA', rate: 12, dmg: 25, n: 5, gap: 0, spread: 0.075, pierce: 3, color: '#a8c8ff', cost: 4200 },
+  { name: 'TEMPESTA DI PLASMA', rate: 12, dmg: 30, n: 5, gap: 0, spread: 0.07, pierce: 3, splash: 26, color: '#2bffb0', cost: 6500 },
+  { name: 'FALCE QUANTICA', rate: 13, dmg: 32, n: 6, gap: 0, spread: 0.065, pierce: 4, splash: 32, color: '#ffd23a', cost: 9500 },
+  { name: 'GIUDIZIO STELLARE', rate: 14, dmg: 36, n: 7, gap: 0, spread: 0.06, pierce: 5, splash: 40, color: '#ff6ad8', cost: 14000 },
 ];
+const MAX_LV = WEAPONS.length;
 
 // ------------------------------ postazioni sulle mura ----------------------------
 // unlock = ondate da superare prima che il cantiere la offra; i valori per livello sono [lv1, lv2, lv3]
@@ -42,9 +48,12 @@ const TURRETS = {
   fiamme: { cost: 350, unlock: 4, range: 145, dps: [70, 110, 170], burn: [18, 30, 46], desc: 'INCENDIA I GRUPPI VICINO ALLE MURA', bars: [3, 1, 5] },
   missili: { cost: 450, unlock: 4, range: 600, cd: [1.6, 1.35, 1.1], count: [2, 2, 3], dmg: [60, 90, 130], splash: 48, desc: 'A RICERCA, ESPLODONO AD AREA', bars: [4, 5, 2] },
   laser: { cost: 500, unlock: 6, range: 430, dps: [45, 70, 105], desc: 'PERFORA LE CORAZZE, CRESCE COL TEMPO', bars: [5, 4, 4] },
-  tesla: { cost: 550, unlock: 6, range: 210, cd: [0.75, 0.65, 0.55], chains: [3, 5, 7], dmg: [30, 45, 65], desc: 'SALTA DA UN MOSTRO ALL\'ALTRO E RALLENTA', bars: [3, 2, 3] },
+  tesla: { cost: 550, unlock: 6, range: 250, cd: [0.7, 0.6, 0.5], chains: [5, 7, 10], dmg: [60, 95, 150], hop: 140, desc: 'FULMINI A CATENA SU TANTI MOSTRI, LI PARALIZZA', bars: [5, 3, 5] },
+  criogeno: { cost: 650, unlock: 8, range: 240, cd: [1.2, 1.0, 0.8], radius: [60, 72, 86], dmg: [45, 70, 105], freeze: [1.6, 2, 2.5], desc: 'CONGELA I GRUPPI: QUASI FERMI E PIU\' FRAGILI', bars: [2, 3, 3] },
+  rotaia: { cost: 800, unlock: 10, range: 600, cd: [2, 1.7, 1.4], dmg: [240, 380, 580], desc: 'TRAPASSA TUTTA LA FILA E IGNORA LE CORAZZE', bars: [5, 5, 1] },
+  orbitale: { cost: 1000, unlock: 12, range: 540, cd: [3.2, 2.7, 2.2], radius: [70, 80, 95], dmg: [260, 400, 620], desc: 'UN RAGGIO DAL CIELO SUL GRUPPO PIU\' FITTO', bars: [5, 4, 1] },
 };
-const TURRET_ORDER = ['minigun', 'shotgun', 'fiamme', 'missili', 'laser', 'tesla'];
+const TURRET_ORDER = ['minigun', 'shotgun', 'fiamme', 'missili', 'laser', 'tesla', 'criogeno', 'rotaia', 'orbitale'];
 const upgradeCost = (kind, level) => Math.round(TURRETS[kind].cost * (level === 1 ? 0.9 : 1.5));
 
 // ------------------------------ mostri ------------------------------------------
@@ -223,7 +232,7 @@ export function createGame(canvas, hooks) {
     hero: { x: W / 2, tx: W / 2, fire: 0, level: 1, inv: 0, frameT: 0, vx: 0, mouse: false },
     specials: 1, killsForSpecial: 0, kills: 0, bombard: null,
     towers: [null, null, null, null, null],
-    foes: [], shots: [], eshots: [], missiles: [], fx: [], texts: [], bolts: [], coins: [],
+    foes: [], shots: [], eshots: [], missiles: [], fx: [], texts: [], bolts: [], rails: [], strikes: [], coins: [],
     queue: [], waveT: 0, boss: null, banner: null, shake: 0, flash: 0, flashColor: '#fff',
     shop: { slot: -1, focusId: 'go', msg: '', msgT: 0 }, tally: null, waveLeaks: 0, help: 7,
     lights: [], shieldHits: [], shieldFlash: 0, dust: [],
@@ -354,6 +363,7 @@ export function createGame(canvas, hooks) {
       d = Math.max(dmg * 0.25, dmg - f.armor);
       if (d < dmg * 0.6 && !silent) snd.armor(x ?? f.x);
     }
+    if (f.frost > 0) d *= 1.3; // congelato dal criogeno: piu' fragile
     f.hp -= d;
     if (!silent) { f.flash = 0.06; snd.hit(f.x); }
     if (f.hp <= 0) { kill(f); return true; }
@@ -505,7 +515,7 @@ export function createGame(canvas, hooks) {
   // al disegno sia ai tocchi; tutti hanno almeno 44 px di lato per il dito.
   const PANEL = { x: 10, y: 44, w: W - 20, h: 548 };
   const GO_BTN = { x: 40, y: 534, w: W - 80, h: 50 };
-  const dpsOf = (lv) => { const wp = WEAPONS[lv - 1]; return Math.round(wp.rate * wp.dmg * wp.n * (1 + wp.pierce * 0.5)); };
+  const dpsOf = (lv) => { const wp = WEAPONS[lv - 1]; return Math.round(wp.rate * wp.dmg * wp.n * (1 + wp.pierce * 0.5) * (wp.splash ? 1.3 : 1)); };
   function shopButtons() {
     const b = [];
     const sl = s.shop.slot;
@@ -520,7 +530,8 @@ export function createGame(canvas, hooks) {
       b.push({ id: 'back', x: 22, y: 96, w: 118, h: 44, act: () => { s.shop.slot = -1; s.shop.focusId = 'go'; snd.select(); } });
       const tw = s.towers[sl];
       if (!tw) {
-        TURRET_ORDER.forEach((kind, k) => b.push({ id: `build-${kind}`, kind, x: 22 + (k % 2) * 206, y: 150 + Math.floor(k / 2) * 124, w: 200, h: 118, act: () => shopActions.build(kind) }));
+        // nove armi in una griglia 3 x 3
+        TURRET_ORDER.forEach((kind, k) => b.push({ id: `build-${kind}`, kind, x: 22 + (k % 3) * 137, y: 150 + Math.floor(k / 3) * 125, w: 131, h: 119, act: () => shopActions.build(kind) }));
       } else {
         if (tw.level < 3) b.push({ id: 'upTower', x: 22, y: 440, w: 250, h: 56, act: () => shopActions.upTower(), cost: upgradeCost(tw.kind, tw.level) });
         b.push({ id: 'sell', x: 280, y: 440, w: W - 302, h: 56, act: () => shopActions.sell(), cost: Math.round(tw.spent * 0.5) });
@@ -658,9 +669,12 @@ export function createGame(canvas, hooks) {
       for (let i = 0; i < wpn.n; i++) {
         const k = i - (wpn.n - 1) / 2;
         const a = k * wpn.spread + (r() - 0.5) * 0.02;
-        s.shots.push({ x: h.x + k * wpn.gap, y: WALK_Y - 34, vx: Math.sin(a) * 760, vy: -Math.cos(a) * 760, dmg: wpn.dmg, pierce: wpn.pierce, hit: null, color: wpn.color, rot: a });
+        // dal livello 7 meta' dei colpi parte dai cannoni sulle spalle
+        const ox = h.level >= 7 && i % 2 ? (k < 0 ? -17 : 17) : k * wpn.gap;
+        s.shots.push({ x: h.x + ox, y: WALK_Y - 34, vx: Math.sin(a) * 780, vy: -Math.cos(a) * 780, dmg: wpn.dmg, pierce: wpn.pierce, splash: wpn.splash || 0, hit: null, color: wpn.color, rot: a, heavy: h.level >= 7 });
       }
-      for (const mx of (s.hero.level >= 6 ? [-7, 0, 7] : s.hero.level >= 2 ? [-4, 4] : [0])) s.fx.push({ k: 'muzzle', x: h.x + mx, y: WALK_Y - 38 - h.level * 2, life: 0.05, color: wpn.color });
+      const muz = h.level >= 7 ? [-17, 0, 17] : h.level >= 6 ? [-7, 0, 7] : h.level >= 2 ? [-4, 4] : [0];
+      for (const mx of muz) s.fx.push({ k: 'muzzle', x: h.x + mx, y: WALK_Y - 38 - Math.min(h.level, 6) * 2 + (Math.abs(mx) > 10 ? 12 : 0), life: 0.05, color: wpn.color });
       snd.shot(h.level, h.x);
     }
   }
@@ -706,8 +720,11 @@ export function createGame(canvas, hooks) {
       f.flash = Math.max(0, f.flash - dt);
       f.frameT += dt * (f.flyer ? 9 : 5) * (f.slow > 0 ? 0.5 : 1);
       f.frame = Math.floor(f.frameT) % 2;
-      const slowK = f.slow > 0 ? 0.55 : 1;
-      f.slow = Math.max(0, f.slow - dt);
+      let slowK = f.slow > 0 ? 0.55 : 1;
+      // gelo del criogeno: quasi fermi; scossa dell'elettricita': paralizzati per un attimo (i boss solo rallentati)
+      if (f.frost > 0) slowK = Math.min(slowK, f.isBoss ? 0.5 : 0.2);
+      if (f.shock > 0) slowK = f.isBoss ? Math.min(slowK, 0.4) : 0;
+      f.slow = Math.max(0, f.slow - dt); f.frost = Math.max(0, (f.frost || 0) - dt); f.shock = Math.max(0, (f.shock || 0) - dt);
       if (f.burn > 0) { f.burn -= dt; damage(f, f.burnDps * dt, { pierceArmor: true, silent: true }); if (f.hp <= 0) continue; if (r() < dt * 14) s.fx.push({ k: 'flame', x: f.x + (r() - 0.5) * f.r, y: f.y - r() * f.r * 0.5, vx: 0, vy: -40, life: 0.35, sz: 4 + r() * 4 }); }
       if (f.isBoss) { updateBoss(f, dt, slowK); continue; }
       if (f.flyer) { updateFlyer(f, dt, slowK); continue; }
@@ -876,7 +893,7 @@ export function createGame(canvas, hooks) {
       if (tw.stun > 0) { tw.stun -= dt; tw.beamT = 0; tw.target = null; return; }
       if (!active) { tw.target = null; tw.beamT = 0; return; }
       if (!tw.target || tw.target.hp <= 0 || dist2(tw.target.x, tw.target.y, x, y) > (T.range + tw.target.r) ** 2) {
-        const nt = pickTarget(x, y, T.range, tw.kind === 'tesla' || tw.kind === 'minigun');
+        const nt = pickTarget(x, y, T.range, tw.kind === 'tesla' || tw.kind === 'minigun' || tw.kind === 'criogeno');
         if (nt !== tw.target) tw.beamT = 0;
         tw.target = nt;
       }
@@ -941,18 +958,68 @@ export function createGame(canvas, hooks) {
           tw.cool = T.cd[L];
           const chain = [tg]; let cur = tg;
           for (let k = 1; k < T.chains[L]; k++) {
-            let nx = null; let nd = 115 ** 2;
+            let nx = null; let nd = T.hop ** 2;
             for (const f of s.foes) { if (chain.includes(f) || f.hp <= 0) continue; const d = dist2(f.x, f.y, cur.x, cur.y); if (d < nd) { nd = d; nx = f; } }
             if (!nx) break; chain.push(nx); cur = nx;
           }
           let px = x; let py = y - 30;
           for (const f of chain) {
-            s.bolts.push({ x1: px, y1: py, x2: f.x, y2: f.y, life: 0.16 });
+            s.bolts.push({ x1: px, y1: py, x2: f.x, y2: f.y, life: 0.2, big: tw.level });
             px = f.x; py = f.y;
-            f.slow = 1.2;
+            f.slow = 1.8; f.shock = Math.max(f.shock || 0, 0.3);
             damage(f, T.dmg[L], { pierceArmor: true, silent: true });
+            if (r() < 0.6) s.fx.push({ k: 'spark', x: f.x, y: f.y, vx: (r() - 0.5) * 220, vy: (r() - 0.5) * 220, life: 0.2, color: '#bff0ff' });
           }
           tw.fx = 0.12; snd.turret('tesla', x); snd.zap(tg.x);
+        }
+      } else if (tw.kind === 'criogeno') {
+        // getto di gelo sul bersaglio: congela tutto il gruppo intorno
+        if (tw.cool <= 0 && aimed) {
+          tw.cool = T.cd[L];
+          const rad = T.radius[L];
+          for (const f of s.foes) {
+            if (f.hp <= 0 || dist2(f.x, f.y, tg.x, tg.y) > (rad + f.r) ** 2) continue;
+            f.frost = Math.max(f.frost || 0, T.freeze[L] * (f.isBoss ? 0.5 : 1));
+            damage(f, T.dmg[L], { pierceArmor: true, silent: true });
+          }
+          s.rails.push({ x1: mx, y1: my, x2: tg.x, y2: tg.y, life: 0.22, max: 0.22, color: '#bff6ff', w: 5 });
+          s.fx.push({ k: 'ring', x: tg.x, y: tg.y, r: 6, max: rad, life: 0.4, t0: 0.4, color: '#c8f8ff' });
+          for (let k = 0; k < 10; k++) { const a = r() * TAU; const v = 60 + r() * 160; s.fx.push({ k: 'spark', x: tg.x, y: tg.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.35, color: r() < 0.5 ? '#ffffff' : '#8ae8ff' }); }
+          tw.fx = 0.12; snd.turret('criogeno', x);
+        }
+      } else if (tw.kind === 'rotaia') {
+        // proiettile a rotaia: una linea che trapassa ogni mostro sul suo percorso
+        if (tw.cool <= 0 && aimed) {
+          tw.cool = T.cd[L];
+          const dx = Math.sin(tw.ang); const dy = -Math.cos(tw.ang);
+          const len = 900; const ex = mx + dx * len; const ey = my + dy * len;
+          for (const f of s.foes) {
+            if (f.hp <= 0) continue;
+            const t = (f.x - mx) * dx + (f.y - my) * dy;
+            if (t < 0) continue;
+            const px = mx + dx * t; const py = my + dy * t;
+            if (dist2(f.x, f.y, px, py) > (f.r + 8) ** 2) continue;
+            damage(f, T.dmg[L], { pierceArmor: true, silent: true });
+            s.fx.push({ k: 'flash', x: f.x, y: f.y, r: 16, life: 0.12, t0: 0.12, color: '#d8ff7a' });
+          }
+          s.rails.push({ x1: mx, y1: my, x2: ex, y2: ey, life: 0.3, max: 0.3, color: '#b6ff3a', w: 6 + tw.level * 2 });
+          s.fx.push({ k: 'muzzle', x: mx, y: my, life: 0.1, color: '#d8ff7a', big: true });
+          tw.fx = 0.2; s.shake = Math.max(s.shake, 0.08); snd.turret('rotaia', x);
+        }
+      } else if (tw.kind === 'orbitale') {
+        // raggio orbitale: mira al punto con piu' mostri, colpisce dopo un attimo
+        if (tw.cool <= 0) {
+          tw.cool = T.cd[L];
+          const rad = T.radius[L];
+          let best = tg; let bestN = -1;
+          for (const f of s.foes) {
+            if (f.hp <= 0 || f.y < 20 || dist2(f.x, f.y, x, y) > (T.range + f.r) ** 2) continue;
+            let n = f.isBoss ? 3 : 0;
+            for (const o of s.foes) if (o.hp > 0 && dist2(o.x, o.y, f.x, f.y) < rad * rad) n++;
+            if (n > bestN) { bestN = n; best = f; }
+          }
+          s.strikes.push({ x: best.x, y: best.y + best.speed * 0.3, t: 0.6, max: 0.6, r: rad, dmg: T.dmg[L] });
+          tw.fx = 0.15; snd.turret('orbitale', x);
         }
       }
     });
@@ -972,6 +1039,11 @@ export function createGame(canvas, hooks) {
         if (dist2(f.x, f.y, sh.x, sh.y) > rr * rr) continue;
         damage(f, sh.dmg, { x: sh.x });
         s.fx.push({ k: 'spark', x: sh.x, y: sh.y, vx: (r() - 0.5) * 120, vy: 40 + r() * 80, life: 0.12, color: sh.color });
+        if (sh.splash) {
+          // colpo esplosivo delle armi pesanti: meta' del danno a chi sta intorno
+          for (const o of s.foes) if (o !== f && o.hp > 0 && dist2(o.x, o.y, sh.x, sh.y) < (sh.splash + o.r) ** 2) damage(o, sh.dmg * 0.5, { silent: true });
+          if (r() < 0.3) s.fx.push({ k: 'ring', x: sh.x, y: sh.y, r: 3, max: sh.splash, life: 0.22, t0: 0.22, color: sh.color });
+        }
         if (sh.pierce > 0) { sh.pierce -= 1; (sh.hit ||= new Set()).add(f); } else { sh.dead = true; break; }
       }
     }
@@ -1025,6 +1097,18 @@ export function createGame(canvas, hooks) {
     s.fx = s.fx.filter((f) => f.life > 0);
     for (const b of s.bolts) b.life -= dt;
     s.bolts = s.bolts.filter((b) => b.life > 0);
+    for (const b of s.rails) b.life -= dt;
+    s.rails = s.rails.filter((b) => b.life > 0);
+    for (const st of s.strikes) {
+      st.t -= dt;
+      if (st.t > 0 || st.done) continue;
+      st.done = true;
+      for (const f of s.foes) if (f.hp > 0 && dist2(f.x, f.y, st.x, st.y) < (st.r + f.r) ** 2) damage(f, st.dmg, { pierceArmor: true, silent: true });
+      explode(st.x, st.y, 1.4, true, '#b48cff');
+      st.beam = 0.35;
+    }
+    for (const st of s.strikes) if (st.done) st.beam -= dt;
+    s.strikes = s.strikes.filter((st) => !st.done || st.beam > 0);
     for (const t of s.texts) { t.life -= dt; t.y -= dt * 24; }
     for (const h of s.shieldHits) h.life -= dt;
     s.shieldHits = s.shieldHits.filter((h) => h.life > 0);
@@ -1095,15 +1179,45 @@ export function createGame(canvas, hooks) {
       light(tw.target.x, tw.target.y, 50 + k * 40, PINK, 0.8); light(x, y, 40, PINK, 0.6);
     });
     for (const b of s.bolts) {
-      const a = b.life / 0.16;
-      ctx.beginPath(); ctx.moveTo(b.x1, b.y1);
-      const n = 7;
-      for (let k = 1; k < n; k++) { const t = k / n; ctx.lineTo(b.x1 + (b.x2 - b.x1) * t + (r() - 0.5) * 18, b.y1 + (b.y2 - b.y1) * t + (r() - 0.5) * 18); }
-      ctx.lineTo(b.x2, b.y2);
-      ctx.lineWidth = 8; ctx.strokeStyle = `rgba(60,160,255,${a * 0.3})`; ctx.stroke();
-      ctx.lineWidth = 2.4; ctx.strokeStyle = `rgba(190,240,255,${a})`; ctx.stroke();
-      ctx.lineWidth = 1; ctx.strokeStyle = `rgba(255,255,255,${a})`; ctx.stroke();
-      light(b.x2, b.y2, 46, '#5ad8ff', a);
+      const a = Math.min(1, b.life / 0.16); const big = b.big || 1;
+      // due rami per fulmine: piu' spessi col livello della torre
+      for (let br = 0; br < 2; br++) {
+        ctx.beginPath(); ctx.moveTo(b.x1, b.y1);
+        const n = 8;
+        for (let k = 1; k < n; k++) { const t = k / n; ctx.lineTo(b.x1 + (b.x2 - b.x1) * t + (r() - 0.5) * 22, b.y1 + (b.y2 - b.y1) * t + (r() - 0.5) * 22); }
+        ctx.lineTo(b.x2, b.y2);
+        if (br === 0) { ctx.lineWidth = 9 + big * 3; ctx.strokeStyle = `rgba(60,160,255,${a * 0.32})`; ctx.stroke(); }
+        ctx.lineWidth = br ? 1.2 : 2.2 + big * 0.6; ctx.strokeStyle = `rgba(190,240,255,${a * (br ? 0.6 : 1)})`; ctx.stroke();
+        if (br === 0) { ctx.lineWidth = 1; ctx.strokeStyle = `rgba(255,255,255,${a})`; ctx.stroke(); }
+      }
+      A.blit(ctx, A.glowDot('#bff0ff', 3 + big), b.x2, b.y2, { alpha: a });
+      light(b.x2, b.y2, 50 + big * 8, '#5ad8ff', a);
+    }
+    // colpi del cannone a rotaia e getti del criogeno
+    for (const b of s.rails) {
+      const a = b.life / b.max;
+      for (const [wd, al] of [[b.w * 2.2, 0.25], [b.w, 0.6], [Math.max(1.5, b.w * 0.3), 1]]) {
+        ctx.strokeStyle = al === 1 ? `rgba(255,255,255,${a})` : b.color; ctx.globalAlpha = al === 1 ? 1 : a * al;
+        ctx.lineWidth = wd * (0.5 + a * 0.5); ctx.beginPath(); ctx.moveTo(b.x1, b.y1); ctx.lineTo(b.x2, b.y2); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      light(b.x1, b.y1, 60, b.color, a);
+    }
+    // raggi orbitali: prima il mirino che si stringe, poi la colonna di luce dal cielo
+    for (const st of s.strikes) {
+      if (!st.done) {
+        const k = 1 - st.t / st.max;
+        ctx.strokeStyle = `rgba(180,140,255,${0.35 + k * 0.6})`; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(st.x, st.y, st.r * (1.2 - k * 0.5), 0, TAU); ctx.stroke();
+        ctx.beginPath(); ctx.arc(st.x, st.y, st.r * 0.25, s.t * 6, s.t * 6 + Math.PI); ctx.stroke();
+        ctx.globalAlpha = k * 0.5; ctx.fillStyle = '#b48cff'; ctx.fillRect(st.x - 2, 0, 4, st.y); ctx.globalAlpha = 1;
+      } else {
+        const a = clamp(st.beam / 0.35, 0, 1);
+        for (const [wd, col] of [[st.r * 0.9, `rgba(160,110,255,${a * 0.3})`], [st.r * 0.4, `rgba(210,180,255,${a * 0.7})`], [st.r * 0.12, `rgba(255,255,255,${a})`]]) {
+          ctx.fillStyle = col; ctx.fillRect(st.x - wd / 2, 0, wd, st.y);
+        }
+        light(st.x, st.y, st.r * 2, '#b48cff', a);
+      }
     }
     ctx.restore();
     // alieni in volo sopra a tutto
@@ -1115,7 +1229,7 @@ export function createGame(canvas, hooks) {
         ctx.strokeStyle = sh.color; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(sh.x, sh.y); ctx.lineTo(sh.x - sh.vx * 0.012, sh.y - sh.vy * 0.012); ctx.stroke();
         continue;
       }
-      A.blit(ctx, A.boltSprite(sh.color), sh.x, sh.y, { rot: sh.rot });
+      A.blit(ctx, A.boltSprite(sh.color, sh.heavy ? 24 : 18), sh.x, sh.y, { rot: sh.rot });
       A.blit(ctx, A.glowDot(sh.color, 3), sh.x, sh.y + 4, { alpha: 0.5 });
     }
     ctx.restore();
@@ -1208,6 +1322,13 @@ export function createGame(canvas, hooks) {
     if (f.flyer && f.state === 'dive') { A.blit(ctx, A.glowDot('#ff3df2', 4), f.x - f.dive.vx * 0.05, f.y - f.dive.vy * 0.05, { add: true, alpha: 0.6 }); }
     if (f.slow > 0) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.3 + r() * 0.2; ctx.strokeStyle = '#8ae8ff'; ctx.lineWidth = 1.2; ctx.beginPath(); for (let k = 0; k < 4; k++) { const a = r() * TAU; ctx.moveTo(f.x + Math.cos(a) * f.r * 0.4, f.y + Math.sin(a) * f.r * 0.4); ctx.lineTo(f.x + Math.cos(a) * f.r * 1.1, f.y + Math.sin(a) * f.r * 1.1); } ctx.stroke(); ctx.restore(); }
     if (f.burn > 0) light(f.x, f.y, f.r * 2.6, '#ff6a1f', 0.5);
+    if (f.frost > 0) {
+      // congelato: velo di ghiaccio sopra il mostro
+      ctx.save(); ctx.globalAlpha = Math.min(0.55, f.frost); A.blit(ctx, spr, f.x, f.y + bump, { rot, flash: true, alpha: 0.5 });
+      ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = '#c8f8ff'; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.ellipse(f.x, f.y, f.r * 1.05, f.r * 0.9, 0, 0, TAU); ctx.stroke(); ctx.restore();
+      light(f.x, f.y, f.r * 2.2, '#8ae8ff', 0.4);
+    }
     if (f.hp < f.max && f.max > 40) {
       const w = Math.max(18, f.r * 1.6); const p = f.hp / f.max;
       ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(f.x - w / 2 - 1, f.y - f.r - 9, w + 2, 5);
@@ -1362,10 +1483,11 @@ export function createGame(canvas, hooks) {
     }
     return ok;
   }
-  function statBars(x, y, vals, w = 70) {
-    ['DANNO', 'GITTATA', 'CADENZA'].forEach((lab, i) => {
-      A.text(ctx, lab, x, y + i * 12, '#8aa0c0', 6, 'left', false);
-      for (let k = 0; k < 5; k++) { ctx.fillStyle = k < vals[i] ? CYAN : 'rgba(255,255,255,0.12)'; ctx.fillRect(x + 50 + k * ((w - 50) / 5 + 1), y + i * 12, (w - 50) / 5 - 1, 6); }
+  function statBars(x, y, vals, w = 70, short = false) {
+    const lw = short ? 26 : 50; const rh = short ? 10 : 12;
+    (short ? ['DAN', 'GIT', 'CAD'] : ['DANNO', 'GITTATA', 'CADENZA']).forEach((lab, i) => {
+      A.text(ctx, lab, x, y + i * rh, '#8aa0c0', short ? 5 : 6, 'left', false);
+      for (let k = 0; k < 5; k++) { ctx.fillStyle = k < vals[i] ? CYAN : 'rgba(255,255,255,0.12)'; ctx.fillRect(x + lw + k * ((w - lw) / 5), y + i * rh, (w - lw) / 5 - 1, 6); }
     });
   }
   function pointer(x, y, label) {
@@ -1397,7 +1519,7 @@ export function createGame(canvas, hooks) {
       if (b.id === 'weapon') {
         const cur = WEAPONS[s.hero.level - 1]; const nx = WEAPONS[s.hero.level];
         drawBtn(b, f, nx?.color || '#555', { dis: !nx, cost: nx?.cost });
-        A.blit(ctx, A.heroSprite(Math.min(6, s.hero.level + (nx ? 1 : 0)), 0), b.x + 26, b.y + 30, { sc: 0.62 });
+        A.blit(ctx, A.heroSprite(Math.min(MAX_LV, s.hero.level + (nx ? 1 : 0)), 0), b.x + 26, b.y + 30, { sc: 0.62 });
         if (nx) {
           A.fitText(ctx, `POTENZIA: ${nx.name}`, b.x + 52, b.y + 10, '#ffffff', 10, b.w - 120);
           A.text(ctx, `DANNO/S ${dpsOf(s.hero.level)} > ${dpsOf(s.hero.level + 1)}`, b.x + 52, b.y + 30, '#7dff3a', 8, 'left', false);
@@ -1424,18 +1546,19 @@ export function createGame(canvas, hooks) {
       } else if (b.kind) {
         const T = TURRETS[b.kind]; const info = A.TURRET_INFO[b.kind]; const locked = wave() < T.unlock;
         drawBtn(b, f, info.color, { dis: locked, cost: locked ? undefined : T.cost });
-        A.blit(ctx, A.towerBase(true), b.x + 30, b.y + 48, { sc: 0.7, alpha: locked ? 0.3 : 1 });
-        A.blit(ctx, A.turretHead(b.kind, 1), b.x + 30, b.y + 44, { sc: 0.75, alpha: locked ? 0.3 : 1 });
-        A.fitText(ctx, info.name, b.x + 62, b.y + 10, locked ? '#777' : info.color, 10, b.w - 70);
+        A.blit(ctx, A.towerBase(true), b.x + 24, b.y + 34, { sc: 0.55, alpha: locked ? 0.3 : 1 });
+        A.blit(ctx, A.turretHead(b.kind, 1), b.x + 24, b.y + 30, { sc: 0.6, alpha: locked ? 0.3 : 1 });
+        A.fitText(ctx, info.name, b.x + 48, b.y + 10, locked ? '#777' : info.color, 9, b.w - 54);
         if (locked) {
-          A.text(ctx, 'BLOCCATA', b.x + 62, b.y + 32, '#888', 8, 'left', false);
-          A.text(ctx, `DOPO L'ONDATA ${T.unlock}`, b.x + 62, b.y + 46, '#aaa', 7, 'left', false);
+          A.text(ctx, 'BLOCCATA', b.x + 48, b.y + 28, '#888', 7, 'left', false);
+          A.text(ctx, `DOPO L'ONDATA ${T.unlock}`, b.x + 8, b.y + 64, '#aaa', 7, 'left', false);
         } else {
-          const words = T.desc.split(' '); let line = ''; let ly = b.y + 28;
+          // descrizione su massimo tre righe sotto l'icona
+          const words = T.desc.split(' '); let line = ''; let ly = b.y + 56; let nl = 0;
           ctx.font = `700 6px ${A.FONT}`;
-          for (const wd of words) { const t2 = line ? `${line} ${wd}` : wd; if (ctx.measureText(t2).width > b.w - 70) { A.text(ctx, line, b.x + 62, ly, '#bcd0e8', 6, 'left', false); ly += 9; line = wd; } else line = t2; }
-          if (line) A.text(ctx, line, b.x + 62, ly, '#bcd0e8', 6, 'left', false);
-          statBars(b.x + 10, b.y + 74, T.bars, 140);
+          for (const wd of words) { const t2 = line ? `${line} ${wd}` : wd; if (ctx.measureText(t2).width > b.w - 16 && nl < 2) { A.text(ctx, line, b.x + 8, ly, '#bcd0e8', 6, 'left', false); ly += 9; nl++; line = wd; } else line = t2; }
+          if (line) A.fitText(ctx, line, b.x + 8, ly, '#bcd0e8', 6, b.w - 16, 'left');
+          statBars(b.x + 48, b.y + 22, T.bars, b.w - 54, true);
         }
       } else if (b.id === 'upTower') {
         const tw = s.towers[sl];
@@ -1496,7 +1619,10 @@ export function createGame(canvas, hooks) {
     if (kind === 'fiamme') return `${T.dps[L]} DANNI/S + FUOCO ${T.burn[L]}/S`;
     if (kind === 'missili') return `${T.count[L]} MISSILI DA ${T.dmg[L]} OGNI ${T.cd[L]} S`;
     if (kind === 'laser') return `DA ${T.dps[L]} A ${T.dps[L] * 3} DANNI/S`;
-    return `${T.chains[L]} BERSAGLI DA ${T.dmg[L]}`;
+    if (kind === 'criogeno') return `${T.dmg[L]} DANNI, GELO ${T.freeze[L]} S, +30% DANNI`;
+    if (kind === 'rotaia') return `${T.dmg[L]} A OGNI MOSTRO DELLA FILA OGNI ${T.cd[L]} S`;
+    if (kind === 'orbitale') return `${T.dmg[L]} DANNI AD AREA OGNI ${T.cd[L]} S`;
+    return `${T.chains[L]} BERSAGLI DA ${T.dmg[L]}, PARALIZZA`;
   }
 
   // controllo della fluidita': se durante l'ondata la media scende sotto ~45 fps si abbassa la risoluzione

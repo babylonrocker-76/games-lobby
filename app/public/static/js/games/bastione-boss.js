@@ -1,7 +1,7 @@
 // ULTIMO BASTIONE - i quattro boss, composti da pezzi animati: zampe che camminano, torrette che
 // mirano all'eroe, ali che battono, anelli che ruotano, reattori che pulsano. Ogni pezzo e' uno sprite in
 // cache (disegnato una volta sola); il movimento si fa al volo, quindi resta leggero anche sui telefoni.
-import { sprite, blit, light, glowDot } from './bastione-art.js?v=4';
+import { sprite, blit, light, glowDot } from './bastione-art.js?v=5';
 
 const TAU = Math.PI * 2;
 

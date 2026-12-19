@@ -256,6 +256,20 @@ export function createBastioneAudio() {
         if (!gate('tesla', 0.1)) return;
         noise({ dur: 0.16, vol: 0.08, type: 'highpass', f0: 3000, pan, wet: 0.25 });
         tone({ type: 'square', f0: 90, f1: 60, dur: 0.16, vol: 0.035, lp: 3500, pan, wet: 0.1, vib: 80, vibRate: 60 });
+      } else if (kind === 'criogeno') {
+        if (!gate('criogeno', 0.15)) return;
+        noise({ dur: 0.35, a: 0.02, vol: 0.07, type: 'highpass', f0: 2500, f1: 6000, pan, wet: 0.3 });
+        tone({ type: 'sine', f0: 2200, f1: 3200, dur: 0.25, vol: 0.02, fm: 900, fmRatio: 2.5, pan, wet: 0.4 });
+      } else if (kind === 'rotaia') {
+        if (!gate('rotaia', 0.2)) return;
+        tone({ type: 'sawtooth', f0: 300, f1: 2400, dur: 0.12, vol: 0.025, lp: 4000, pan, wet: 0.1 });
+        noise({ at: 0.1, dur: 0.3, vol: 0.13, type: 'lowpass', f0: 7000, f1: 400, pan, wet: 0.35, dist: true });
+        tone({ type: 'sine', at: 0.1, f0: 140, f1: 40, dur: 0.3, vol: 0.12, pan, wet: 0.2 });
+      } else if (kind === 'orbitale') {
+        if (!gate('orbitale', 0.25)) return;
+        tone({ type: 'sine', f0: 600, f1: 1800, dur: 0.5, vol: 0.03, fm: 30, fmRatio: 0.05, pan, wet: 0.4 });
+        tone({ type: 'square', f0: NOTE(84), dur: 0.06, vol: 0.015, wet: 0.2, pan });
+        tone({ type: 'square', f0: NOTE(88), at: 0.1, dur: 0.06, vol: 0.015, wet: 0.2, pan });
       }
     },
     // ---------------------------------------------------------- alieni
