@@ -118,7 +118,7 @@ export const GAMES = Object.freeze({
     title: 'NEON STACK',
     tagline: 'Incastra, completa, accendi la griglia',
     summary: "Incastra i blocchi e completa le righe prima che la griglia si riempia.",
-    description: 'Puzzle a blocchi che cadono pensato per lo smartphone. Incastra i pezzi e completa le righe: ogni 10 righe si sale di livello e si va piu\' veloci. Combo, quattro righe in un colpo e griglia pulita valgono punti extra.',
+    description: 'Puzzle a blocchi che cadono pensato per lo smartphone. Incastra i pezzi e completa le righe: ogni 10 righe si sale di livello e si va piu\' veloci. Blocchi al neon percorsi da scariche elettriche: doppie, triple e quattro righe in un colpo scatenano fulmini sempre piu\' grandi. Combo, quattro righe e griglia pulita valgono punti extra.',
     controls: 'TELEFONO: pulsanti in basso, oppure tocca = ruota, trascina = sposta, scorri giu\' = caduta, scorri su = riserva. TASTIERA: frecce, SU/X ruota, Z ruota indietro, SPAZIO caduta, C riserva',
     tier: 'guest',
     color: '#c042ff',

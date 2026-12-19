@@ -79,10 +79,14 @@ export function synthBackground(ctx, w, h, t, horizon = 0.62, speed = 60) {
 
 // piccoli effetti sonori sintetizzati (indipendenti dalla musica)
 let sfxCtx = null;
+// contesto audio condiviso per gli effetti (i giochi lo usano per suoni piu' elaborati)
+export function audioCtx() {
+  sfxCtx ||= new (window.AudioContext || window.webkitAudioContext)();
+  return sfxCtx;
+}
 export function sfx(type) {
   try {
-    sfxCtx ||= new (window.AudioContext || window.webkitAudioContext)();
-    const c = sfxCtx; const t = c.currentTime;
+    const c = audioCtx(); const t = c.currentTime;
     const o = c.createOscillator(); const g = c.createGain();
     const presets = {
       pickup: ['square', 660, 1320, 0.09, 0.06],
