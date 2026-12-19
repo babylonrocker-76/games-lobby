@@ -9,6 +9,7 @@
 // scudo ricaricato, pallina extra accesa dalla combo x4, tiro d'asso, moltiplicatore fino a x5.
 import { createLoop, Input, glow, noGlow, bindPointers, buzz } from './engine.js';
 import { createPinballAudio } from './pinball-audio.js?v=1';
+import { smoothPath, pathTool, drawRamp, drawLaneGuide, drawGuides } from './pinball-rails.js?v=1';
 import { POSTER_H, seeded, cachedLayer, fitFont, drawLogo, drawPlate, drawCabinet, cabinetLayout, scanlines, vignette, throttled } from './pinball-poster.js?v=1';
 
 export const SIZE = Object.freeze({ w: 450, h: 800 });
@@ -45,7 +46,7 @@ const seg = (x1, y1, x2, y2, kind = 'wall', extra = {}) => SEGS.push({ x1, y1, x
 const ARC = { cx: (20 + LANE_OUT) / 2, cy: 210, r: (LANE_OUT - 20) / 2 };
 (() => {
   let px = 20; let py = ARC.cy;
-  for (let a = 190; a <= 360; a += 10) {
+  for (let a = 185; a <= 360; a += 5) {
     const x = ARC.cx + Math.cos((a * Math.PI) / 180) * ARC.r; const y = ARC.cy + Math.sin((a * Math.PI) / 180) * ARC.r;
     seg(px, py, x, y); px = x; py = y;
   }
@@ -83,7 +84,7 @@ const WARP_OUT = { x: 226, y: 212 }; // il portale d'uscita si apre sotto la pan
 const WARP_TIME = 0.8;
 const SPINNER = { x: 380, y: 330 };
 // percorso (sopraelevato) della rampa: dall'imbocco, sopra la corazzata, giu' fino alla paletta sinistra
-const RAMP_PATH = [[314, 392], [338, 250], [318, 150], [226, 92], [132, 150], [100, 260], [92, 420], [96, 560], [106, 650]];
+const RAMP_PATH = smoothPath([[314, 392], [338, 250], [318, 150], [226, 92], [132, 150], [100, 260], [92, 420], [96, 560], [106, 650]]);
 const RAMP_TIME = 1.0;
 const FLIP_LEN = 72;
 const FLIP_R = 8;
@@ -108,20 +109,9 @@ const ORBIT_PATH = (() => {
     pts.push([ARC.cx + Math.cos((a * Math.PI) / 180) * rr, ARC.cy + Math.sin((a * Math.PI) / 180) * rr]);
   }
   pts.push([39, 260], [39, 470]);
-  return pts;
+  return smoothPath(pts);
 })();
 const ORBIT_TIME = 1.1;
-function pathTool(path) {
-  const len = [0];
-  for (let i = 1; i < path.length; i++) len.push(len[i - 1] + Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]));
-  return (f) => {
-    const d = f * len[len.length - 1];
-    let i = 1;
-    while (i < len.length - 1 && len[i] < d) i++;
-    const t = (d - len[i - 1]) / (len[i] - len[i - 1] || 1);
-    return [path[i - 1][0] + (path[i][0] - path[i - 1][0]) * t, path[i - 1][1] + (path[i][1] - path[i - 1][1]) * t];
-  };
-}
 const rampPoint = pathTool(RAMP_PATH);
 const orbitPoint = pathTool(ORBIT_PATH);
 
@@ -172,16 +162,6 @@ function drawStars(ctx, t, warp = 0) {
   ctx.globalAlpha = 1;
 }
 
-function offsetPath(g, path, off) {
-  g.beginPath();
-  path.forEach(([x, y], i) => {
-    const [nx, ny] = path[Math.min(i + 1, path.length - 1)]; const [qx, qy] = path[Math.max(i - 1, 0)];
-    const dx = nx - qx; const dy = ny - qy; const l = Math.hypot(dx, dy) || 1;
-    const ox = (-dy / l) * off; const oy = (dx / l) * off;
-    if (i) g.lineTo(x + ox, y + oy); else g.moveTo(x + ox, y + oy);
-  });
-}
-
 let tableCache = null;
 function tableImage() {
   if (tableCache) return tableCache;
@@ -212,33 +192,12 @@ function tableImage() {
   g.beginPath(); g.moveTo(-70, -6); g.lineTo(70, -6); g.moveTo(-50, 10); g.lineTo(50, 10); g.stroke();
   g.fillStyle = '#5a6488'; g.fillRect(-8, -38, 16, 8); g.fillRect(-2, -46, 4, 8);
   g.restore();
-  // rampa iperspaziale (sopraelevata, traslucida)
-  g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
-  g.strokeStyle = 'rgba(61,184,255,0.14)'; g.lineWidth = 30;
-  g.beginPath(); RAMP_PATH.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke();
-  g.shadowColor = BLUE; g.shadowBlur = 10; g.strokeStyle = 'rgba(61,184,255,0.6)'; g.lineWidth = 2;
-  for (const off of [-15, 15]) { offsetPath(g, RAMP_PATH, off); g.stroke(); }
-  g.restore();
   // corridoio dell'orbita (guida tratteggiata)
-  g.save(); g.setLineDash([3, 7]); g.strokeStyle = 'rgba(61,184,255,0.35)'; g.lineWidth = 2;
-  g.beginPath(); ORBIT_PATH.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke();
-  g.restore();
-  // muri: alone + filo metallico
-  g.save(); g.lineCap = 'round';
-  for (const s of SEGS) {
-    if (s.kind === 'gate') continue;
-    g.shadowColor = s.kind === 'sling' ? ORANGE : BLUE; g.shadowBlur = 12;
-    g.strokeStyle = s.kind === 'sling' ? ORANGE : '#4fb6ee';
-    g.lineWidth = s.kind === 'sling' ? 6 : 5;
-    g.beginPath(); g.moveTo(s.x1, s.y1); g.lineTo(s.x2, s.y2); g.stroke();
-  }
-  g.shadowBlur = 0;
-  for (const s of SEGS) {
-    if (s.kind === 'gate') continue;
-    g.strokeStyle = s.kind === 'sling' ? '#ffe2b8' : '#d8f2ff'; g.lineWidth = 1.2;
-    g.beginPath(); g.moveTo(s.x1, s.y1); g.lineTo(s.x2, s.y2); g.stroke();
-  }
-  g.restore();
+  drawLaneGuide(g, ORBIT_PATH, BLUE, 0.4);
+  // muri: profilati metallici al neon
+  drawGuides(g, SEGS, '#4fb6ee', ORANGE, '#e6f6ff', '#ffe2b8');
+  // rampa iperspaziale: plastica trasparente sopraelevata con binari cromati
+  drawRamp(g, RAMP_PATH, BLUE, { w: 15 });
   // scritte del tavolo
   g.globalAlpha = 0.6; g.textAlign = 'center'; g.textBaseline = 'top';
   g.font = '6px "Press Start 2P", monospace';
