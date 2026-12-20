@@ -368,8 +368,8 @@ function updateBadge(u, job) {
 function updateBlock(srv) {
   const u = updates.get(srv.game);
   let job = updJobs.get(srv.game);
-  // l'esito di un aggiornamento riuscito resta visibile 10 minuti, poi sparisce (quello fallito resta)
-  if (job?.state === 'done' && Date.now() - job.finishedAt > 10 * 60_000) job = null;
+  // l'esito di un aggiornamento riuscito resta 2 minuti come riga chiusa, poi sparisce (quello fallito resta)
+  if (job?.state === 'done' && Date.now() - job.finishedAt > 2 * 60_000) job = null;
   const badge = updateBadge(u, job);
   if (!badge && !job) return null;
   const box = el('div', { class: 'upd' });
@@ -414,7 +414,7 @@ function updateBlock(srv) {
     const label = { running: 'In corso: git pull, build dell\'immagine e riavvio...', done: `\u2713 ${job.restarted === false ? 'Gia\' aggiornato (immagine invariata, nessun riavvio)' : 'Aggiornato e riavviato'} alle ${hhmmss(job.finishedAt)}${job.to ? `: ora in esecuzione ${job.to}` : ''}.`, failed: `Fallito: ${job.error || 'errore'}. Il server resta sulla versione precedente se la build non e' finita.` }[job.state];
     const det = el('details', { class: `upd-log ${job.state}` });
     det.open = running || updOpen.has(`log:${srv.game}`);
-    det.addEventListener('toggle', () => { if (det.open) updOpen.add(`log:${srv.game}`); else updOpen.delete(`log:${srv.game}`); });
+    det.addEventListener('toggle', () => { if (running) return; if (det.open) updOpen.add(`log:${srv.game}`); else updOpen.delete(`log:${srv.game}`); });
     const pre = el('pre', { text: (job.log || []).join('\n') || '...' });
     det.append(el('summary', { text: label }), pre);
     box.append(det);
@@ -505,6 +505,9 @@ async function refreshUpdates() {
         if (!job) return;
         updJobs.set(u.game, job);
         if (before === 'running' && job.state !== 'running') {
+          // a fine aggiornamento il pannello si ricompatta: log chiuso (si riapre a mano)
+          updOpen.delete(`log:${u.game}`);
+          updOpen.delete(u.game);
           toast(job.state === 'done' ? `${u.title}: ${job.restarted === false ? 'gia\' aggiornato, nessun riavvio necessario' : 'aggiornato e riavviato'}.` : `${u.title}: aggiornamento fallito.`, 6000);
           refreshServers();
         }
