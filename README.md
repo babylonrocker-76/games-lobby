@@ -166,7 +166,7 @@ In questa modalità (`docker-compose.traefik.yml`, scelto in `.env` con `COMPOSE
   - `--with-battlesuit`: la scheda di Battlesuit apre `https://battlesuit.babylonrocker.eu`, con lo stesso pass;
     come Ashgrove e' un'**anteprima solo per gli ADMIN** (scheda "COMING SOON" per tutti, `/launch/battlesuit` e
     `/auth-check/battlesuit` rifiutano chi non e' admin). Per aprirlo a tutti: stesso cambio in `app/src/games.js`.
-  - `--with-my-survival`: la scheda di Dopo Sansone (repo `my-survival`, tipologia Strategia) apre
+  - `--with-my-survival`: la scheda di The Last Winter (repo `my-survival`, tipologia Strategia) apre
     `https://my-survival.babylonrocker.eu`, con lo stesso pass; anche questa e' un'**anteprima solo per gli ADMIN**
     (`/launch/my-survival` e `/auth-check/my-survival` rifiutano chi non e' admin). Per aprirla a tutti: stesso cambio in `app/src/games.js`.
   - `--without-shogun` / `--without-spacex` / `--without-continente` / `--without-labirinto` / `--without-battlesim` / `--without-ashgrove` / `--without-battlesuit` / `--without-my-survival` tolgono le schede.

@@ -29,8 +29,8 @@
 #   --without-ashgrove   disattiva il collegamento a Ombre su Ashgrove
 #   --with-battlesuit    dietro Traefik: scheda di Battlesuit (coming soon, solo admin) che apre https://battlesuit.<dominio>
 #   --without-battlesuit disattiva il collegamento a Battlesuit
-#   --with-my-survival   dietro Traefik: scheda di Dopo Sansone (coming soon, solo admin) che apre https://my-survival.<dominio>
-#   --without-my-survival disattiva il collegamento a Dopo Sansone
+#   --with-my-survival   dietro Traefik: scheda di The Last Winter (coming soon, solo admin) che apre https://my-survival.<dominio>
+#   --without-my-survival disattiva il collegamento a The Last Winter
 #   --domain NOME    pubblica la lobby su Internet dietro l'edge stack (Traefik), es. lobby.babylonrocker.eu
 #                    (l'edge stack deve essere gia' installato: repo babylonrocker-76/edge-stack)
 #   --no-traefik     torna alla modalita' LAN (HTTPS self-signed su :8443, Portainer della lobby su :9443)
@@ -282,7 +282,7 @@ if [ "$TRAEFIK_ON" = on ]; then
   if [ "$BATTLESIM_ON" = on ]; then echo "  Fratelli d'Armi: https://battlesim.${LD#*.}   (solo premium/admin; avvialo con edge-stack/scripts/app.sh battlesim up)"; fi
   if [ "$ASHGROVE_ON" = on ]; then echo "  Ombre su Ashgrove: https://ashgrove.${LD#*.}   (coming soon, solo admin; avvialo con edge-stack/scripts/app.sh ombre-su-ashgrove up)"; fi
   if [ "$BATTLESUIT_ON" = on ]; then echo "  Battlesuit: https://battlesuit.${LD#*.}   (coming soon, solo admin; avvialo con edge-stack/scripts/app.sh battlesuit up)"; fi
-  if [ "$MYSURVIVAL_ON" = on ]; then echo "  Dopo Sansone: https://my-survival.${LD#*.}   (coming soon, solo admin; avvialo con edge-stack/scripts/app.sh my-survival up)"; fi
+  if [ "$MYSURVIVAL_ON" = on ]; then echo "  The Last Winter: https://my-survival.${LD#*.}   (coming soon, solo admin; avvialo con edge-stack/scripts/app.sh my-survival up)"; fi
   if [ "$MONITORING_ON" = on ]; then echo "  Monitoring: metriche di lobby, PostgreSQL e Redis in Grafana (https://grafana.${LD#*.}, dashboard \"Lobby e giochi\")"; fi
 else
   echo "  Lobby:      https://${LH:-localhost}:${HP:-8443}"
