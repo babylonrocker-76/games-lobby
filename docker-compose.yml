@@ -258,6 +258,7 @@ services:
       - ${STACKS_DIR:-/opt/docker-project}:${STACKS_DIR:-/opt/docker-project}
       # chiave SSH per git pull dai repository clonati con git@github.com (sola lettura)
       - ${UPDATER_SSH_DIR:-/root/.ssh}:/root/.ssh:ro
+      - updater-data:/data   # ultimo commit/immagine aggiornati per gioco
     networks: [dockerapi, updates]
     healthcheck:
       test: ["CMD", "node", "src/healthcheck.js"]
@@ -323,6 +324,7 @@ volumes:
   db-data: {}
   redis-data: {}
   portainer-data: {}
+  updater-data: {}
 
 secrets:
   portainer_admin_password:

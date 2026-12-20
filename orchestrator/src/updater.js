@@ -28,6 +28,15 @@ const FORCED_CHECK_GAP_MS = 15_000;
 const JOB_TIMEOUT_MS = Number(process.env.UPDATE_TIMEOUT_MINUTES || 20) * 60_000;
 const LOG_LINES = 200;
 const LABEL = 'games-lobby.managed=true';
+// ultimo aggiornamento riuscito di ogni gioco: immagine del container e commit da cui e' stata costruita.
+// Serve a non segnalare "da ricostruire" quando un commit non cambia l'immagine (es. solo il README):
+// in quel caso la build riusa la cache e l'immagine resta "piu' vecchia" del commit.
+const STATE_FILE = process.env.UPDATER_STATE || '/data/state.json';
+let built = {};
+try { built = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')) || {}; } catch { built = {}; }
+function saveBuilt() {
+  try { fs.writeFileSync(STATE_FILE, JSON.stringify(built)); } catch (e) { log('updater_state_error', { message: e.message }); }
+}
 
 // git senza prompt; ssh in batch, host nuovi accettati la prima volta (known_hosts in /tmp, la ~/.ssh e' in sola lettura)
 const GIT_ENV = {
@@ -151,7 +160,10 @@ async function checkGame(s) {
     if (tagged && s.imageId && tagged.Id !== s.imageId) info.imageRebuilt = true;
     const running = s.imageId ? await dockerJson(`/images/${encodeURIComponent(s.imageId)}/json`) : null;
     const headTs = Number(await git(dir, 'log', '-1', '--format=%ct')) * 1000;
-    if (running?.Created && headTs > Date.parse(running.Created) + 60_000) info.imageOlderThanCode = true;
+    const head = await git(dir, 'rev-parse', 'HEAD');
+    const known = built[s.game];
+    const sameBuild = known && known.imageId === s.imageId && known.commit === head;
+    if (!sameBuild && running?.Created && headTs > Date.parse(running.Created) + 60_000) info.imageOlderThanCode = true;
   } catch (e) {
     info.error = `controllo fallito: ${e.message}`.slice(0, 300);
   }
@@ -260,8 +272,13 @@ async function startUpdate(game) {
         const r = await docker('POST', `/containers/${encodeURIComponent(after.container)}/start`);
         if (r.status !== 204 && r.status !== 304) throw new Error(`avvio fallito: Docker ha risposto ${r.status}`);
       }
+      const fresh = (await managed()).get(game);
+      const head = await git(dir, 'rev-parse', 'HEAD').catch(() => null);
+      if (fresh?.imageId && head) { built[game] = { imageId: fresh.imageId, commit: head, at: Date.now() }; saveBuilt(); }
+      // stato ricontrollato prima di dire "fatto": il pannello non deve vedere ancora l'aggiornamento disponibile
+      await recheck(game).catch(() => {});
       job.state = 'done';
-      job.to = await git(dir, 'rev-parse', '--short', 'HEAD').catch(() => null);
+      job.to = head ? head.slice(0, 7) : null;
       job.log.push(`Aggiornato e riavviato${job.to ? ` (versione ${job.to})` : ''}.`);
       log('updater_done', { game, from: job.from, to: job.to });
     } catch (e) {
@@ -272,7 +289,7 @@ async function startUpdate(game) {
     } finally {
       job.finishedAt = Date.now();
       busy = null;
-      await recheck(game).catch(() => {});
+      if (job.state === 'failed') await recheck(game).catch(() => {});
     }
   })();
   return { status: 202, body: { ok: true, job: publicJob(job) } };
@@ -288,7 +305,7 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === 'GET' && req.url === '/updates') {
       if (!checking && Date.now() - lastCheck > CHECK_EVERY_MS) checkAll();
-      const updates = [...cache.values()].map((i) => ({ ...i, job: jobs.get(i.game) ? { state: jobs.get(i.game).state } : null }));
+      const updates = [...cache.values()].map((i) => ({ ...i, job: jobs.get(i.game) ? { state: jobs.get(i.game).state, finishedAt: jobs.get(i.game).finishedAt } : null }));
       return send(res, 200, { updates, checking: Boolean(checking), lastCheck: lastCheck || null, busy });
     }
     if (req.method === 'POST' && req.url === '/updates/check') {

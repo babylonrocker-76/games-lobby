@@ -367,7 +367,9 @@ function updateBadge(u, job) {
 
 function updateBlock(srv) {
   const u = updates.get(srv.game);
-  const job = updJobs.get(srv.game);
+  let job = updJobs.get(srv.game);
+  // l'esito di un aggiornamento riuscito resta visibile 10 minuti, poi sparisce (quello fallito resta)
+  if (job?.state === 'done' && Date.now() - job.finishedAt > 10 * 60_000) job = null;
   const badge = updateBadge(u, job);
   if (!badge && !job) return null;
   const box = el('div', { class: 'upd' });
@@ -409,7 +411,7 @@ function updateBlock(srv) {
   }
 
   if (job) {
-    const label = { running: 'In corso: git pull, build dell\'immagine e riavvio...', done: `Completato alle ${hhmmss(job.finishedAt)}${job.to ? `: ora in esecuzione ${job.to}` : ''}.`, failed: `Fallito: ${job.error || 'errore'}. Il server resta sulla versione precedente se la build non e' finita.` }[job.state];
+    const label = { running: 'In corso: git pull, build dell\'immagine e riavvio...', done: `\u2713 Aggiornato e riavviato alle ${hhmmss(job.finishedAt)}${job.to ? `: ora in esecuzione ${job.to}` : ''}.`, failed: `Fallito: ${job.error || 'errore'}. Il server resta sulla versione precedente se la build non e' finita.` }[job.state];
     const det = el('details', { class: `upd-log ${job.state}` });
     det.open = running || updOpen.has(`log:${srv.game}`);
     det.addEventListener('toggle', () => { if (det.open) updOpen.add(`log:${srv.game}`); else updOpen.delete(`log:${srv.game}`); });
