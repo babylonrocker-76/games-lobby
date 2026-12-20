@@ -11,8 +11,8 @@
   <link rel="preload" href="/static/fonts/orbitron.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/static/fonts/press-start-2p.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/css/arcade.css?v=22">
-  <link rel="stylesheet" href="/static/css/home.css?v=6">
-  <script type="module" src="/static/js/home.js?v=30"></script>
+  <link rel="stylesheet" href="/static/css/home.css?v=7">
+  <script type="module" src="/static/js/home.js?v=31"></script>
 </head>
 <body class="home">
   <div class="crt" aria-hidden="true"></div>
@@ -78,8 +78,11 @@
 
     <section class="band" id="cabinati" aria-labelledby="cab-title">
       <h2 class="section-title" id="cab-title">CABINATI IN SALA</h2>
-      <p class="section-sub">SCEGLI LA TUA SFIDA &middot; INSERISCI UN GETTONE PER GIOCARE</p>
-      <div class="cab-row" id="cab-row"></div>
+      <p class="section-sub">I CABINATI FREE PLAY, APERTI A TUTTI &middot; INSERISCI UN GETTONE PER GIOCARE</p>
+      <button id="cab-toggle" class="cab-toggle" type="button" aria-expanded="false" aria-controls="cab-row">
+        <span class="cab-toggle-text">MOSTRA I CABINATI</span><span class="cab-toggle-count" id="cab-count"></span>
+      </button>
+      <div class="cab-row" id="cab-row" hidden></div>
     </section>
 
     <section class="band" id="sala" aria-labelledby="sala-title">

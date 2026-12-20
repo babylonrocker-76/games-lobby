@@ -203,17 +203,75 @@ function renderTicker(games, categories) {
   span.style.animationDuration = `${Math.max(32, Math.round(text.length * 0.14))}s`;
 }
 
+// Nella home si vedono solo i cabinati ad accesso libero per tutti (tier guest, gia' giocabili):
+// niente premium, niente "coming soon", niente anteprime admin.
+const isFreeForAll = (g) => g.tier === 'guest' && (!g.status || g.status === 'external') && !g.preview;
+
+// La sezione e' a scomparsa: chiusa di base sul telefono, aperta sui computer; la scelta resta
+// ricordata. I cabinati (e le loro anteprime animate) si costruiscono solo alla prima apertura,
+// e le anteprime si disegnano solo mentre la sezione e' aperta e sullo schermo.
+const CABS_KEY = 'nna-home-cabs-open';
+const cabRow = $('cab-row');
+const cabToggle = $('cab-toggle');
+let freeGames = [];
+let cabsBuilt = false;
+let cabsVisible = false;
+let previewRaf = 0;
+
+function previewLoop(ts) {
+  previewRaf = 0;
+  if (cabRow.hidden || !cabsVisible || document.hidden) return;
+  for (const p of previews) p.draw(p.ctx, 320, 240, ts / 1000);
+  previewRaf = requestAnimationFrame(previewLoop);
+}
+function kickPreviews() {
+  if (!previewRaf && previews.length) previewRaf = requestAnimationFrame(previewLoop);
+}
+
+function setCabsOpen(open, remember = false) {
+  if (open && !cabsBuilt && freeGames.length) {
+    cabRow.replaceChildren(...freeGames.map(cabinet));
+    cabsBuilt = true;
+  }
+  cabRow.hidden = !open;
+  cabToggle.setAttribute('aria-expanded', String(open));
+  cabToggle.querySelector('.cab-toggle-text').textContent = open ? 'NASCONDI I CABINATI' : 'MOSTRA I CABINATI';
+  if (remember) { try { localStorage.setItem(CABS_KEY, open ? '1' : '0'); } catch { /* storage non disponibile */ } }
+  if (open) kickPreviews();
+}
+
+function cabsOpenByDefault() {
+  try {
+    const saved = localStorage.getItem(CABS_KEY);
+    if (saved === '1' || saved === '0') return saved === '1';
+  } catch { /* storage non disponibile */ }
+  return !window.matchMedia('(max-width: 760px)').matches;
+}
+
+cabToggle.addEventListener('click', () => {
+  const open = cabRow.hidden;
+  setCabsOpen(open, true);
+  if (!open) $('cabinati').scrollIntoView({ block: 'start', behavior: reducedMotion ? 'auto' : 'smooth' });
+});
+if ('IntersectionObserver' in window) {
+  new IntersectionObserver((entries) => {
+    cabsVisible = entries.some((en) => en.isIntersecting);
+    if (cabsVisible) kickPreviews();
+  }).observe(cabRow);
+} else {
+  cabsVisible = true;
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) kickPreviews(); });
+
 async function loadCabinets() {
   try {
     const { games, categories } = await api('/api/games');
     renderTicker(games, categories);
-    $('cab-row').replaceChildren(...games.map(cabinet));
+    freeGames = games.filter(isFreeForAll);
     $('st-cabs').textContent = led(games.length, 2);
-    const loop = (ts) => {
-      for (const p of previews) p.draw(p.ctx, 320, 240, ts / 1000);
-      requestAnimationFrame(loop);
-    };
-    if (previews.length) requestAnimationFrame(loop);
+    $('cab-count').textContent = String(freeGames.length);
+    if (!freeGames.length) { cabToggle.hidden = true; return; }
+    setCabsOpen(cabsOpenByDefault());
   } catch { /* non critico */ }
 }
 
@@ -260,7 +318,7 @@ if (!reducedMotion && window.matchMedia('(pointer: fine)').matches) {
 }
 
 // le sezioni sotto la sala entrano in scena durante lo scorrimento
-const revealables = document.querySelectorAll('.band .section-title, .band .section-sub, .cab-row, .feat');
+const revealables = document.querySelectorAll('.band .section-title, .band .section-sub, .cab-toggle, .feat');
 if ('IntersectionObserver' in window && !reducedMotion) {
   const io = new IntersectionObserver((entries) => {
     for (const en of entries) if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); }
