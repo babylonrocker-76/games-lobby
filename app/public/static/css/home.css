@@ -400,3 +400,30 @@ body.home { background: #07011a; }
 }
 html:has(body.home) { overflow-x: clip; }
 body.home { overflow-x: clip; }
+
+/* --- cabinati a scomparsa (solo free play) --- */
+.cab-row[hidden] { display: none; }
+.cab-toggle {
+  display: flex; align-items: center; justify-content: center; gap: .8rem; margin: -1.6rem auto 2.4rem; padding: .85rem 1.3rem;
+  font-family: var(--pixel); font-weight: 400; font-size: .55rem; letter-spacing: .16em; color: var(--green);
+  background: rgba(16,2,42,.85); border: 2px solid var(--green); border-radius: 8px; cursor: pointer;
+  box-shadow: 0 0 14px rgba(57,255,20,.35), inset 0 0 8px rgba(57,255,20,.15); text-shadow: 0 0 6px var(--green);
+}
+.cab-toggle::after { content: ""; width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform .2s ease; }
+.cab-toggle[aria-expanded="true"]::after { transform: translateY(2px) rotate(225deg); }
+.cab-toggle:hover, .cab-toggle:focus-visible { outline: none; box-shadow: 0 0 24px rgba(57,255,20,.6), inset 0 0 10px rgba(57,255,20,.25); }
+.cab-toggle-count:not(:empty) { padding: .3rem .5rem; border-radius: 4px; background: var(--green); color: #0b0221; text-shadow: none; }
+@media (max-width: 760px) {
+  .cab-toggle { margin: -1.8rem auto 1.8rem; width: 100%; max-width: 360px; }
+}
+/* sul telefono due cabinati per riga, piu' bassi */
+@media (max-width: 520px) {
+  .cab-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.1rem .8rem; }
+  .cab-body { padding: 0 8px 10px; }
+  .cab-marquee { margin: 0 -8px 8px; padding: .55rem .3rem; font-size: .6rem; letter-spacing: .06em; }
+  .cab-screen { border-width: 4px; }
+  .cab-panel { margin-top: 8px; padding: 7px 0; gap: 8px; }
+  .cab-door { display: none; }
+  .cab-label { margin-top: .6rem; font-size: .42rem; }
+  .cab:hover, .cab:focus-visible { transform: none; }
+}
