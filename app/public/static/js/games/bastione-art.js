@@ -249,8 +249,87 @@ const MONSTER_ART = {
     poly(g, [[-10, 18], [10, 18], [7, 28], [-7, 28]], '#2a3044', '#6a7898', 1);
     glowLine(g, [[-6, 23], [6, 23]], '#ff3048', 2, 10);
   },
+  // KAMIKAZE: insetto corridore con una sacca di plasma instabile sul dorso, esplode contro le mura
+  kamikaze(g, f) {
+    const s = f ? 1 : -1;
+    g.lineCap = 'round';
+    for (let i = 0; i < 3; i++) {
+      const y = -4 + i * 5; const k = (i % 2 ? s : -s) * 3;
+      for (const sx of [-1, 1]) {
+        g.strokeStyle = '#201410'; g.lineWidth = 2.2;
+        g.beginPath(); g.moveTo(sx * 5, y); g.lineTo(sx * 12, y - 2 + k * sx); g.lineTo(sx * 15, y + 5 + k * sx); g.stroke();
+        g.strokeStyle = '#6a4a30'; g.lineWidth = 0.8; g.stroke();
+      }
+    }
+    ell(g, 0, 7, 6, 5, chitin(g, 7, '#7a5a3a', '#33220f', '#100804'));
+    // sacca esplosiva che pulsa
+    const p = f ? 1.08 : 0.94;
+    g.save(); g.shadowColor = '#ffb020'; g.shadowBlur = 16;
+    ell(g, 0, -3, 9 * p, 10 * p, rad(g, 0, -3, 10, [[0, '#ffffff'], [0.3, '#fff0a0'], [0.65, '#ffb020'], [1, 'rgba(160,50,0,0.95)']]));
+    g.restore();
+    g.strokeStyle = 'rgba(60,20,0,0.7)'; g.lineWidth = 1.1;
+    for (const a of [0.3, 1.5, 2.7, 3.9, 5.1]) { g.beginPath(); g.moveTo(Math.cos(a) * 3, -3 + Math.sin(a) * 3); g.lineTo(Math.cos(a) * 9 * p, -3 + Math.sin(a) * 10 * p); g.stroke(); }
+    glowCirc(g, -2.5, 10, 1.2, '#ff3048', 4); glowCirc(g, 2.5, 10, 1.2, '#ff3048', 4);
+    poly(g, [[-2, 11], [0, 15], [2, 11]], '#e0c8a8');
+  },
+  // CECCHINO: bipede snello con un lungo fucile a raggi
+  cecchino(g, f) {
+    const s = f ? 1 : -1;
+    ell(g, -5, 12 + s * 2, 3, 4.5, '#16101a'); ell(g, 5, 12 - s * 2, 3, 4.5, '#16101a');
+    // mantello a lame
+    poly(g, [[-12, -8], [12, -8], [9, 8], [0, 12], [-9, 8]], lin(g, 0, -8, 0, 12, [[0, '#4a3048'], [1, '#140a16']]), '#8a4a7a', 0.8);
+    ell(g, 0, 0, 8, 8, chitin(g, 9, '#6a4a6a', '#2a1828', '#0a060c'));
+    // fucile lungo verso il basso (verso le mura)
+    g.save(); g.translate(7, 2);
+    poly(g, [[-2.5, -6], [2.5, -6], [2, 24], [-2, 24]], '#1a1420', '#8a6a9a', 0.8);
+    poly(g, [[-4, -2], [4, -2], [3.5, 6], [-3.5, 6]], '#2a2030');
+    glowLine(g, [[0, 6], [0, 22]], '#ff3048', 0.8, 5);
+    glowCirc(g, 0, 24, 1.8, '#ff3048', 6);
+    g.restore();
+    ell(g, -8, 4, 3, 3, '#2a1a2a');
+    // testa con mirino
+    ell(g, 0, 5, 5, 5, '#2a1a30');
+    glowCirc(g, -1.5, 7, 1.8, '#ff3048', 6);
+    g.strokeStyle = 'rgba(255,60,80,0.7)'; g.lineWidth = 0.7; g.beginPath(); g.arc(-1.5, 7, 3.2, 0, TAU); g.stroke();
+  },
+  // MORTAIO: bestia corazzata con un tubo d'artiglieria sul dorso, tira bombe sulle mura e sulle torri
+  mortaio(g, f) {
+    const s = f ? 1 : -1;
+    for (const [x, y, d] of [[-14, -8, 1], [14, -8, -1], [-16, 12, -1], [16, 12, 1]]) {
+      g.save(); g.translate(x, y + d * s * 2.5);
+      poly(g, [[-4, -5], [4, -5], [6, 7], [-6, 7]], '#1a1410', '#5a4a38', 1);
+      g.restore();
+    }
+    ell(g, 0, 2, 19, 17, chitin(g, 20, '#7a6a4a', '#33291a', '#0e0a06'));
+    g.strokeStyle = 'rgba(0,0,0,0.55)'; g.lineWidth = 1.5;
+    for (let i = -1; i <= 1; i++) { g.beginPath(); g.ellipse(0, 4 + i * 7, 15 - Math.abs(i) * 3, 5, 0, Math.PI, TAU); g.fillStyle = i ? '#4a3e2a' : '#5a4c34'; g.fill(); g.stroke(); }
+    // tubo del mortaio (visto dall'alto: un anello con la bocca incandescente)
+    const recoil = f ? 1 : 0;
+    ell(g, 0, -6 + recoil, 9, 9, '#2a2420');
+    g.strokeStyle = '#8a7a5a'; g.lineWidth = 2; g.beginPath(); g.arc(0, -6 + recoil, 9, 0, TAU); g.stroke();
+    g.save(); g.shadowColor = '#ff8a1f'; g.shadowBlur = 12;
+    ell(g, 0, -6 + recoil, 5.5, 5.5, rad(g, 0, -6 + recoil, 6, [[0, '#ffffff'], [0.4, '#ffd080'], [1, '#ff5a1a']]));
+    g.restore();
+    ell(g, 0, 15, 7, 5, '#2a2218');
+    glowCirc(g, -3, 15, 1.3, '#ffb020', 4); glowCirc(g, 3, 15, 1.3, '#ffb020', 4);
+  },
+  // DRONE BOMBA: sfera volante con eliche e testata, si schianta sulle mura e sulle torri
+  drone(g, f) {
+    const a = f ? 0.5 : -0.5;
+    for (const [x, y] of [[-12, -10], [12, -10], [-12, 10], [12, 10]]) {
+      g.strokeStyle = '#2a3040'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(0, 0); g.lineTo(x, y); g.stroke();
+      g.save(); g.translate(x, y); g.rotate(a + (x > 0 ? 1 : 0));
+      g.globalAlpha = 0.55; ell(g, 0, 0, 8, 2, '#c8d8f0'); ell(g, 0, 0, 2, 8, '#c8d8f0'); g.globalAlpha = 1;
+      g.restore();
+      circ(g, x, y, 2, '#5a6478');
+    }
+    circ(g, 0, 0, 8, rad(g, 0, 0, 8, [[0, '#8a94a8'], [0.5, '#3a4254'], [1, '#10141c']]));
+    g.save(); g.shadowColor = '#ff3048'; g.shadowBlur = 10;
+    circ(g, 0, 3, 3.6, f ? '#ff6a6a' : '#ff3048'); g.restore();
+    g.strokeStyle = '#ffb020'; g.lineWidth = 1; g.beginPath(); g.arc(0, 0, 8, 0.4, 2.7); g.stroke();
+  },
 };
-export const MONSTER_SIZE = { ratto: 50, predone: 54, bruto: 70, scarabeo: 60, arpia: 66, sputacido: 56, melma: 50, mini: 30, troll: 100 };
+export const MONSTER_SIZE = { ratto: 50, predone: 54, bruto: 70, scarabeo: 60, arpia: 66, sputacido: 56, melma: 50, mini: 30, troll: 100, kamikaze: 46, cecchino: 64, mortaio: 64, drone: 50 };
 export function monsterSprite(kind, frame) {
   const sz = MONSTER_SIZE[kind];
   return sprite(`m:${kind}:${frame}`, sz, sz, (g) => MONSTER_ART[kind](g, frame));
