@@ -411,7 +411,7 @@ function updateBlock(srv) {
   }
 
   if (job) {
-    const label = { running: 'In corso: git pull, build dell\'immagine e riavvio...', done: `\u2713 Aggiornato e riavviato alle ${hhmmss(job.finishedAt)}${job.to ? `: ora in esecuzione ${job.to}` : ''}.`, failed: `Fallito: ${job.error || 'errore'}. Il server resta sulla versione precedente se la build non e' finita.` }[job.state];
+    const label = { running: 'In corso: git pull, build dell\'immagine e riavvio...', done: `\u2713 ${job.restarted === false ? 'Gia\' aggiornato (immagine invariata, nessun riavvio)' : 'Aggiornato e riavviato'} alle ${hhmmss(job.finishedAt)}${job.to ? `: ora in esecuzione ${job.to}` : ''}.`, failed: `Fallito: ${job.error || 'errore'}. Il server resta sulla versione precedente se la build non e' finita.` }[job.state];
     const det = el('details', { class: `upd-log ${job.state}` });
     det.open = running || updOpen.has(`log:${srv.game}`);
     det.addEventListener('toggle', () => { if (det.open) updOpen.add(`log:${srv.game}`); else updOpen.delete(`log:${srv.game}`); });
@@ -505,7 +505,7 @@ async function refreshUpdates() {
         if (!job) return;
         updJobs.set(u.game, job);
         if (before === 'running' && job.state !== 'running') {
-          toast(job.state === 'done' ? `${u.title}: aggiornato e riavviato.` : `${u.title}: aggiornamento fallito.`, 6000);
+          toast(job.state === 'done' ? `${u.title}: ${job.restarted === false ? 'gia\' aggiornato, nessun riavvio necessario' : 'aggiornato e riavviato'}.` : `${u.title}: aggiornamento fallito.`, 6000);
           refreshServers();
         }
       }));

@@ -258,6 +258,7 @@ async function startUpdate(game) {
   const steps = plan(s, dir);
   if (!steps) return { status: 400, body: { error: 'progetto non aggiornabile (file compose fuori da STACKS_DIR)' } };
 
+  const beforeId = (await dockerJson(`/containers/${encodeURIComponent(s.container)}/json`))?.Id || null;
   const job = { state: 'running', startedAt: Date.now(), finishedAt: null, log: [], error: null, from: cache.get(game)?.local || null };
   jobs.set(game, job);
   busy = game;
@@ -279,7 +280,12 @@ async function startUpdate(game) {
       await recheck(game).catch(() => {});
       job.state = 'done';
       job.to = head ? head.slice(0, 7) : null;
-      job.log.push(`Aggiornato e riavviato${job.to ? ` (versione ${job.to})` : ''}.`);
+      // compose ricrea il container solo se l'immagine (o la configurazione) e' cambiata
+      const afterId = fresh ? (await dockerJson(`/containers/${encodeURIComponent(fresh.container)}/json`))?.Id : null;
+      job.restarted = !beforeId || !afterId || beforeId !== afterId;
+      job.log.push(job.restarted
+        ? `Aggiornato e riavviato${job.to ? ` (versione ${job.to})` : ''}.`
+        : `Gia' aggiornato${job.to ? ` (versione ${job.to})` : ''}: l'immagine non e' cambiata, il server non e' stato riavviato.`);
       log('updater_done', { game, from: job.from, to: job.to });
     } catch (e) {
       job.state = 'failed';
@@ -295,7 +301,7 @@ async function startUpdate(game) {
   return { status: 202, body: { ok: true, job: publicJob(job) } };
 }
 
-const publicJob = (j) => j && ({ state: j.state, startedAt: j.startedAt, finishedAt: j.finishedAt, error: j.error, from: j.from, to: j.to || null, log: j.log.slice(-80) });
+const publicJob = (j) => j && ({ state: j.state, startedAt: j.startedAt, finishedAt: j.finishedAt, error: j.error, from: j.from, to: j.to || null, restarted: j.restarted ?? null, log: j.log.slice(-80) });
 
 // --------------------------------------------------------------------- server
 const server = http.createServer(async (req, res) => {
