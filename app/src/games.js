@@ -288,6 +288,27 @@ export const GAMES = Object.freeze({
     maxPointsPerSecond: 0,
     basePoints: 0,
   }),
+  // in anteprima ("coming soon"): per ora solo ADMIN, anche in /launch e /auth-check (canLaunch)
+  'my-survival': Object.freeze({
+    id: 'my-survival',
+    category: 'strategia',
+    title: 'DOPO SANSONE',
+    tagline: 'Sopravvivi al giorno dopo',
+    summary: "Survival a esagoni sulla mappa reale del Nord Italia dopo una guerra nucleare.",
+    description: "Gioco di sopravvivenza ed esplorazione con visuale dall'alto, ambientato nel Nord Italia dopo una guerra nucleare (storia di fantasia). Si parte a Casatenovo il 19 dicembre 2026, giorno dell'attacco: l'auto muore sulla provinciale e hai mezz'ora per arrivare a casa prima della ricaduta. Il mondo nasce dalla mappa satellitare reale, diviso in esagoni da 1 e da 20 km: fruga in case, negozi, armerie e ospedali, tieni a bada fame, sete, freddo e radiazioni, costruisci fuochi e rifugi, evita le pattuglie del coprifuoco e le bande di predoni e cerca la tua famiglia portata via dall'esercito.",
+    controls: "TASTIERA · WASD/frecce muovi (Maiusc corri), E interagisci, Q bevi, F attacca, T luce, I zaino, C crea, M mappa, R radio, H aiuto (solo desktop)",
+    features: ['1 GIOCATORE', 'MAPPA REALE', 'ESAGONI', 'SOPRAVVIVENZA', 'RADIAZIONI', '140+ OGGETTI', '45+ RICETTE', '18 COSTRUZIONI', 'COPRIFUOCO', 'PREDONI', 'SALVATAGGI'],
+    genre: 'SURVIVAL POST-NUCLEARE',
+    image: '/static/img/games/my-survival.jpg',
+    status: 'coming-soon',
+    preview: true,          // resta "COMING SOON" anche quando e' online (gli admin lo aprono in anteprima)
+    tier: 'admin',
+    color: '#e07a45',
+    server: 'CASATENOVO-01 / EU-SOUTH',
+    capacity: 32,
+    maxPointsPerSecond: 0,
+    basePoints: 0,
+  }),
 });
 
 export const GAME_IDS = Object.keys(GAMES);
@@ -311,6 +332,7 @@ const EXTERNAL = {
   battlesim: { url: 'BATTLESIM_URL', pass: true },
   ashgrove: { url: 'ASHGROVE_URL', pass: true },
   battlesuit: { url: 'BATTLESUIT_URL', pass: true },
+  'my-survival': { url: 'MY_SURVIVAL_URL', pass: true },
 };
 const externalCfg = {};
 for (const [id, env] of Object.entries(EXTERNAL)) {

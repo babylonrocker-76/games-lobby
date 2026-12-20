@@ -183,7 +183,7 @@ services:
       UPDATER_URL: http://updater:7200
       UPDATER_TOKEN: ${UPDATER_TOKEN:?esegui scripts/init.sh}
       # whitelist dei giochi gestibili (id dell'etichetta games-lobby.game)
-      ALLOWED_GAMES: ${ALLOWED_GAMES:-dominio-profondo,shogun,terre-perdute,labirinto,battlesim,ashgrove,battlesuit}
+      ALLOWED_GAMES: ${ALLOWED_GAMES:-dominio-profondo,shogun,terre-perdute,labirinto,battlesim,ashgrove,battlesuit,my-survival}
     depends_on:
       docker-guard:
         condition: service_healthy

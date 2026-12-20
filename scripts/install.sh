@@ -29,6 +29,8 @@
 #   --without-ashgrove   disattiva il collegamento a Ombre su Ashgrove
 #   --with-battlesuit    dietro Traefik: scheda di Battlesuit (coming soon, solo admin) che apre https://battlesuit.<dominio>
 #   --without-battlesuit disattiva il collegamento a Battlesuit
+#   --with-my-survival   dietro Traefik: scheda di Dopo Sansone (coming soon, solo admin) che apre https://my-survival.<dominio>
+#   --without-my-survival disattiva il collegamento a Dopo Sansone
 #   --domain NOME    pubblica la lobby su Internet dietro l'edge stack (Traefik), es. lobby.babylonrocker.eu
 #                    (l'edge stack deve essere gia' installato: repo babylonrocker-76/edge-stack)
 #   --no-traefik     torna alla modalita' LAN (HTTPS self-signed su :8443, Portainer della lobby su :9443)
@@ -40,7 +42,7 @@
 set -euo pipefail
 
 REPO="git@github.com:babylonrocker-76/games-lobby.git"
-DIR=""; HOST=""; RESET=0; YES=0; ADMIN=""; PREMIUM=""; SHOGUN=""; SPACEX=""; CONTINENTE=""; LABIRINTO=""; BATTLESIM=""; ASHGROVE=""; BATTLESUIT=""; TRAEFIK=""; DOMAIN=""
+DIR=""; HOST=""; RESET=0; YES=0; ADMIN=""; PREMIUM=""; SHOGUN=""; SPACEX=""; CONTINENTE=""; LABIRINTO=""; BATTLESIM=""; ASHGROVE=""; BATTLESUIT=""; MYSURVIVAL=""; TRAEFIK=""; DOMAIN=""
 MONITORING=""; EDGE_DIR=""
 
 while [ $# -gt 0 ]; do
@@ -66,12 +68,14 @@ while [ $# -gt 0 ]; do
     --without-ashgrove) ASHGROVE=off; shift ;;
     --with-battlesuit) BATTLESUIT=on; shift ;;
     --without-battlesuit) BATTLESUIT=off; shift ;;
+    --with-my-survival) MYSURVIVAL=on; shift ;;
+    --without-my-survival) MYSURVIVAL=off; shift ;;
     --domain) TRAEFIK=on; DOMAIN="$2"; shift 2 ;;
     --no-traefik) TRAEFIK=off; shift ;;
     --with-monitoring) MONITORING=on; shift ;;
     --without-monitoring) MONITORING=off; shift ;;
     --edge-dir) EDGE_DIR="$2"; shift 2 ;;
-    -h|--help) sed -n '2,39p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,41p' "$0"; exit 0 ;;
     *) echo "Opzione sconosciuta: $1 (usa --help)"; exit 2 ;;
   esac
 done
@@ -155,6 +159,8 @@ grep -qE '^ASHGROVE_URL=.+' .env && ASHGROVE_ON=on || ASHGROVE_ON=off
 [ -z "$ASHGROVE" ] || ASHGROVE_ON="$ASHGROVE"
 grep -qE '^BATTLESUIT_URL=.+' .env && BATTLESUIT_ON=on || BATTLESUIT_ON=off
 [ -z "$BATTLESUIT" ] || BATTLESUIT_ON="$BATTLESUIT"
+grep -qE '^MY_SURVIVAL_URL=.+' .env && MYSURVIVAL_ON=on || MYSURVIVAL_ON=off
+[ -z "$MYSURVIVAL" ] || MYSURVIVAL_ON="$MYSURVIVAL"
 [ -z "$TRAEFIK" ] || TRAEFIK_ON="$TRAEFIK"
 [ -z "$SHOGUN" ] || SHOGUN_ON="$SHOGUN"
 
@@ -183,6 +189,7 @@ if [ "$TRAEFIK_ON" = on ]; then
   if [ "$BATTLESIM_ON" = on ]; then setenv BATTLESIM_URL "https://battlesim.$PARENT"; else setenv BATTLESIM_URL ""; fi
   if [ "$ASHGROVE_ON" = on ]; then setenv ASHGROVE_URL "https://ashgrove.$PARENT"; else setenv ASHGROVE_URL ""; fi
   if [ "$BATTLESUIT_ON" = on ]; then setenv BATTLESUIT_URL "https://battlesuit.$PARENT"; else setenv BATTLESUIT_URL ""; fi
+  if [ "$MYSURVIVAL_ON" = on ]; then setenv MY_SURVIVAL_URL "https://my-survival.$PARENT"; else setenv MY_SURVIVAL_URL ""; fi
 elif [ "$SHOGUN_ON" = on ]; then
   FILES="$FILES:docker-compose.shogun.yml"
 fi
@@ -275,6 +282,7 @@ if [ "$TRAEFIK_ON" = on ]; then
   if [ "$BATTLESIM_ON" = on ]; then echo "  Fratelli d'Armi: https://battlesim.${LD#*.}   (solo premium/admin; avvialo con edge-stack/scripts/app.sh battlesim up)"; fi
   if [ "$ASHGROVE_ON" = on ]; then echo "  Ombre su Ashgrove: https://ashgrove.${LD#*.}   (coming soon, solo admin; avvialo con edge-stack/scripts/app.sh ombre-su-ashgrove up)"; fi
   if [ "$BATTLESUIT_ON" = on ]; then echo "  Battlesuit: https://battlesuit.${LD#*.}   (coming soon, solo admin; avvialo con edge-stack/scripts/app.sh battlesuit up)"; fi
+  if [ "$MYSURVIVAL_ON" = on ]; then echo "  Dopo Sansone: https://my-survival.${LD#*.}   (coming soon, solo admin; avvialo con edge-stack/scripts/app.sh my-survival up)"; fi
   if [ "$MONITORING_ON" = on ]; then echo "  Monitoring: metriche di lobby, PostgreSQL e Redis in Grafana (https://grafana.${LD#*.}, dashboard \"Lobby e giochi\")"; fi
 else
   echo "  Lobby:      https://${LH:-localhost}:${HP:-8443}"
