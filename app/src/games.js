@@ -288,7 +288,7 @@ export const GAMES = Object.freeze({
     maxPointsPerSecond: 0,
     basePoints: 0,
   }),
-  // in anteprima ("coming soon"): per ora solo ADMIN, anche in /launch e /auth-check (canLaunch)
+  // aperto agli utenti PREMIUM (e agli admin), anche in /launch e /auth-check (canLaunch)
   'my-survival': Object.freeze({
     id: 'my-survival',
     category: 'strategia',
@@ -301,8 +301,7 @@ export const GAMES = Object.freeze({
     genre: 'SURVIVAL POST-NUCLEARE',
     image: '/static/img/games/my-survival.jpg',
     status: 'coming-soon',
-    preview: true,          // resta "COMING SOON" anche quando e' online (gli admin lo aprono in anteprima)
-    tier: 'admin',
+    tier: 'premium',
     color: '#e07a45',
     server: 'CASATENOVO-01 / EU-SOUTH',
     capacity: 32,
